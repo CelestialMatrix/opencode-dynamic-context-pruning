@@ -6,6 +6,7 @@ import type { IdFormat } from "../../message-ids"
 
 export function rangeFormat(format: IdFormat = "xml"): string {
     const ids = format === "compact" ? "@4@ or @b1@ (include both @ characters)" : "mNNNN or bN"
+    const blockIds = format === "compact" ? "@b1@" : "bN"
     return `
 THE FORMAT OF COMPRESS
 
@@ -16,7 +17,8 @@ THE FORMAT OF COMPRESS
     {
       startId: string,     // Boundary ID at range start: ${ids}
       endId: string,       // Boundary ID at range end: ${ids}
-      summary: string      // Complete technical summary replacing all content in range
+      summary: string,     // Complete technical summary replacing all content in range
+      replaceBlockIds?: string[] // Optional: block IDs (${blockIds}) inside this range whose old summary your summary replaces
     }
   ]
 }

@@ -15,6 +15,7 @@ export function appendProtectedUserMessages(
     searchContext: SearchContext,
     state: SessionState,
     enabled: boolean,
+    reopenedMessageIds: ReadonlySet<string> = new Set(),
 ): string {
     if (!enabled) return summary
 
@@ -22,7 +23,11 @@ export function appendProtectedUserMessages(
 
     for (const messageId of selection.messageIds) {
         const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
-        if (existingCompressionEntry && existingCompressionEntry.activeBlockIds.length > 0) {
+        if (
+            existingCompressionEntry &&
+            existingCompressionEntry.activeBlockIds.length > 0 &&
+            !reopenedMessageIds.has(messageId)
+        ) {
             continue
         }
 
@@ -55,6 +60,7 @@ export function appendProtectedPromptInfo(
     searchContext: SearchContext,
     state: SessionState,
     enabled: boolean,
+    reopenedMessageIds: ReadonlySet<string> = new Set(),
 ): string {
     if (!enabled) return summary
 
@@ -62,7 +68,11 @@ export function appendProtectedPromptInfo(
 
     for (const messageId of selection.messageIds) {
         const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
-        if (existingCompressionEntry && existingCompressionEntry.activeBlockIds.length > 0) {
+        if (
+            existingCompressionEntry &&
+            existingCompressionEntry.activeBlockIds.length > 0 &&
+            !reopenedMessageIds.has(messageId)
+        ) {
             continue
         }
 
@@ -112,12 +122,17 @@ export async function appendProtectedTools(
     searchContext: SearchContext,
     protectedTools: string[],
     protectedFilePatterns: string[] = [],
+    reopenedMessageIds: ReadonlySet<string> = new Set(),
 ): Promise<string> {
     const protectedOutputs: string[] = []
 
     for (const messageId of selection.messageIds) {
         const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
-        if (existingCompressionEntry && existingCompressionEntry.activeBlockIds.length > 0) {
+        if (
+            existingCompressionEntry &&
+            existingCompressionEntry.activeBlockIds.length > 0 &&
+            !reopenedMessageIds.has(messageId)
+        ) {
             continue
         }
 

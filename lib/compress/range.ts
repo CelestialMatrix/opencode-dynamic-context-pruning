@@ -11,11 +11,14 @@ import {
 } from "./protected-content"
 import {
     appendMissingBlockSummaries,
+    collectReopenedMessageIds,
     injectBlockPlaceholders,
     parseBlockPlaceholders,
     resolveRanges,
+    resolveReplaceBlockIds,
     validateArgs,
     validateNonOverlapping,
+    validateReplacePlaceholderConflicts,
     validateSummaryPlaceholders,
 } from "./range-utils"
 import {
@@ -48,6 +51,12 @@ function buildSchema(format: IdFormat) {
                     summary: tool.schema
                         .string()
                         .describe("Complete technical summary replacing all content in range"),
+                    replaceBlockIds: tool.schema
+                        .array(tool.schema.string())
+                        .optional()
+                        .describe(
+                            `Optional. IDs of compressed blocks inside this range (e.g. ${formatBlockRef(3, format)}) whose earlier summary is no longer needed. Their old text is NOT carried over; your summary replaces it. Omit to keep existing summaries.`,
+                        ),
                 }),
             )
             .describe(
@@ -86,14 +95,49 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                 anchorMessageId: string
                 finalSummary: string
                 consumedBlockIds: number[]
+                replacedBlockIds: number[]
             }> = []
             let totalCompressedMessages = 0
+            const replacements: Array<{ replacedBlockIds: number[]; newBlockId: number }> = []
 
             for (const plan of resolvedPlans) {
+                const prefix = `content[${plan.index}]`
+                const replacedBlockIds = resolveReplaceBlockIds(
+                    plan.entry.replaceBlockIds,
+                    plan.selection.requiredBlockIds,
+                    ctx.state,
+                    prefix,
+                )
                 const parsedPlaceholders = parseBlockPlaceholders(
                     plan.entry.summary,
                     ctx.state.idFormat,
                 )
+                validateReplacePlaceholderConflicts(
+                    parsedPlaceholders,
+                    replacedBlockIds,
+                    ctx.state.idFormat,
+                    prefix,
+                )
+                const reopenedMessageIds = collectReopenedMessageIds(
+                    replacedBlockIds,
+                    ctx.state,
+                    searchContext,
+                )
+                // Protected content is collected from raw messages of this range plus
+                // messages re-opened by replaced blocks. Without a replace request this
+                // is exactly the original selection.
+                const protectedSelection =
+                    reopenedMessageIds.length === 0
+                        ? plan.selection
+                        : {
+                              ...plan.selection,
+                              messageIds: mergeByRawIndex(
+                                  plan.selection.messageIds,
+                                  reopenedMessageIds,
+                                  searchContext.rawIndexById,
+                              ),
+                          }
+                const reopened = new Set(reopenedMessageIds)
                 const missingBlockIds = validateSummaryPlaceholders(
                     parsedPlaceholders,
                     plan.selection.requiredBlockIds,
@@ -108,22 +152,25 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     searchContext.summaryByBlockId,
                     plan.selection.startReference,
                     plan.selection.endReference,
+                    replacedBlockIds,
                 )
 
                 const summaryWithUsers = appendProtectedUserMessages(
                     injected.expandedSummary,
-                    plan.selection,
+                    protectedSelection,
                     searchContext,
                     ctx.state,
                     ctx.config.compress.protectUserMessages,
+                    reopened,
                 )
 
                 const summaryWithPromptInfo = appendProtectedPromptInfo(
                     summaryWithUsers,
-                    plan.selection,
+                    protectedSelection,
                     searchContext,
                     ctx.state,
                     ctx.config.compress.protectTags,
+                    reopened,
                 )
 
                 const summaryWithTools = await appendProtectedTools(
@@ -131,10 +178,11 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     ctx.state,
                     ctx.config.experimental.allowSubAgents,
                     summaryWithPromptInfo,
-                    plan.selection,
+                    protectedSelection,
                     searchContext,
                     ctx.config.compress.protectedTools,
                     ctx.config.protectedFilePatterns,
+                    reopened,
                 )
 
                 const completedSummary = appendMissingBlockSummaries(
@@ -151,6 +199,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     anchorMessageId: plan.anchorMessageId,
                     finalSummary: completedSummary.expandedSummary,
                     consumedBlockIds: completedSummary.consumedBlockIds,
+                    replacedBlockIds,
                 })
             }
 
@@ -177,6 +226,9 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                         compressMessageId: toolCtx.messageID,
                         compressCallId: callId,
                         summaryTokens,
+                        ...(preparedPlan.replacedBlockIds.length > 0
+                            ? { replacedBlockIds: preparedPlan.replacedBlockIds }
+                            : {}),
                     },
                     preparedPlan.selection,
                     preparedPlan.anchorMessageId,
@@ -186,6 +238,12 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                 )
 
                 totalCompressedMessages += applied.messageIds.length
+                if (preparedPlan.replacedBlockIds.length > 0) {
+                    replacements.push({
+                        replacedBlockIds: preparedPlan.replacedBlockIds,
+                        newBlockId: blockId,
+                    })
+                }
 
                 notifications.push({
                     blockId,
@@ -197,7 +255,57 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
 
             await finalizeSession(ctx, toolCtx, rawMessages, notifications, input.topic)
 
-            return `Compressed ${totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}.`
+            const result = `Compressed ${totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}.`
+            if (replacements.length === 0) {
+                return result
+            }
+            return `${result} ${formatReplacementNote(ctx, replacements)}`
         },
     })
+}
+
+function formatReplacementNote(
+    ctx: ToolContext,
+    replacements: Array<{ replacedBlockIds: number[]; newBlockId: number }>,
+): string {
+    const blocksById = ctx.state.prune.messages.blocksById
+    const format = ctx.state.idFormat
+    const replacedIds = replacements.flatMap((item) => item.replacedBlockIds)
+    const oldTokens = replacedIds.reduce(
+        (sum, id) => sum + (blocksById.get(id)?.summaryTokens ?? 0),
+        0,
+    )
+    const newTokens = replacements.reduce(
+        (sum, item) => sum + (blocksById.get(item.newBlockId)?.summaryTokens ?? 0),
+        0,
+    )
+    const refs = replacedIds.map((id) => formatPlainBlockRef(id, format)).join(", ")
+    return `Replaced the earlier summaries of ${refs} (~${oldTokens} tokens) instead of keeping them; the new summary block(s) total ~${newTokens} tokens.`
+}
+
+// Plain-text block reference for tool output. In compact format, "@bN@" is a
+// reserved placeholder token, so prose uses "compressed block N" instead.
+function formatPlainBlockRef(blockId: number, format: IdFormat): string {
+    return format === "compact" ? `compressed block ${blockId}` : formatBlockRef(blockId, format)
+}
+
+function mergeByRawIndex(
+    first: string[],
+    second: string[],
+    rawIndexById: Map<string, number>,
+): string[] {
+    const seen = new Set<string>()
+    const merged: string[] = []
+    for (const messageId of [...first, ...second]) {
+        if (seen.has(messageId)) {
+            continue
+        }
+        seen.add(messageId)
+        merged.push(messageId)
+    }
+    return merged.sort(
+        (left, right) =>
+            (rawIndexById.get(left) ?? Number.MAX_SAFE_INTEGER) -
+            (rawIndexById.get(right) ?? Number.MAX_SAFE_INTEGER),
+    )
 }

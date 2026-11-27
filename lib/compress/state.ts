@@ -140,6 +140,11 @@ export function applyCompressionState(
         summary,
     }
 
+    const replaced = (input.replacedBlockIds ?? []).filter((id) => consumed.includes(id))
+    if (replaced.length > 0) {
+        block.replacedBlockIds = [...new Set(replaced)]
+    }
+
     messagesState.blocksById.set(blockId, block)
     messagesState.activeBlockIds.add(blockId)
     messagesState.activeByAnchorMessageId.set(anchorMessageId, blockId)

@@ -234,6 +234,9 @@ export function loadPruneMessagesState(
                     typeof block.compressCallId === "string" ? block.compressCallId : undefined,
                 includedBlockIds: toNumberArray(block.includedBlockIds),
                 consumedBlockIds: toNumberArray(block.consumedBlockIds),
+                ...(toNumberArray(block.replacedBlockIds).length > 0
+                    ? { replacedBlockIds: toNumberArray(block.replacedBlockIds) }
+                    : {}),
                 parentBlockIds: toNumberArray(block.parentBlockIds),
                 directMessageIds: toStringArray(block.directMessageIds),
                 directToolIds: toStringArray(block.directToolIds),

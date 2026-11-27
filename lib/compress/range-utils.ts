@@ -1,6 +1,6 @@
 import type { CompressionBlock, SessionState } from "../state"
 import { resolveAnchorMessageId, resolveBoundaryIds, resolveSelection } from "./search"
-import type { IdFormat } from "../message-ids"
+import { formatBlockRef, parseBlockRef, type IdFormat } from "../message-ids"
 import type {
     BoundaryReference,
     CompressRangeToolArgs,
@@ -36,7 +36,178 @@ export function validateArgs(args: CompressRangeToolArgs): void {
         if (typeof entry?.summary !== "string" || entry.summary.trim().length === 0) {
             throw new Error(`${prefix}.summary is required and must be a non-empty string`)
         }
+
+        if (entry.replaceBlockIds !== undefined) {
+            if (
+                !Array.isArray(entry.replaceBlockIds) ||
+                entry.replaceBlockIds.some((id) => typeof id !== "string" || id.trim() === "")
+            ) {
+                throw new Error(
+                    `${prefix}.replaceBlockIds must be an array of non-empty block ID strings`,
+                )
+            }
+        }
     }
+}
+
+function parseReplaceBlockId(raw: string): number | null {
+    const normalized = raw.trim().toLowerCase()
+    const parenthesized = normalized.match(/^\(b([1-9]\d*)\)$/)
+    if (parenthesized) {
+        const id = Number.parseInt(parenthesized[1], 10)
+        return Number.isSafeInteger(id) ? id : null
+    }
+    return parseBlockRef(normalized, "xml") ?? parseBlockRef(normalized, "compact")
+}
+
+/**
+ * Resolves and validates the explicit replace request of one range entry.
+ *
+ * A block may only be replaced when it is an active compressed block that is
+ * part of this range (its anchor lies inside the range, which includes start
+ * and end boundary blocks). Anything else is rejected so that a mistyped ID
+ * can never silently drop content.
+ */
+export function resolveReplaceBlockIds(
+    rawIds: string[] | undefined,
+    requiredBlockIds: number[],
+    state: SessionState,
+    prefix: string,
+): number[] {
+    if (!rawIds || rawIds.length === 0) {
+        return []
+    }
+
+    const format = state.idFormat
+    const example = formatBlockRef(1, format)
+    const required = new Set(requiredBlockIds)
+    const resolved: number[] = []
+    const issues: string[] = []
+
+    for (const rawId of rawIds) {
+        const blockId = parseReplaceBlockId(rawId)
+        if (blockId === null) {
+            issues.push(
+                `${prefix}.replaceBlockIds: "${rawId}" is not a block ID. Use block IDs like ${example}.`,
+            )
+            continue
+        }
+
+        const ref = formatBlockRef(blockId, format)
+        const block = state.prune.messages.blocksById.get(blockId)
+        if (!block) {
+            issues.push(`${prefix}.replaceBlockIds: ${ref} does not exist.`)
+            continue
+        }
+
+        if (!block.active) {
+            const parent = block.deactivatedByUser
+                ? undefined
+                : (block.deactivatedByBlockId ?? block.parentBlockIds.at(-1))
+            issues.push(
+                block.deactivatedByUser
+                    ? `${prefix}.replaceBlockIds: ${ref} was decompressed by the user; its messages are raw again and need no replacing.`
+                    : parent !== undefined
+                      ? `${prefix}.replaceBlockIds: ${ref} is not active; it is already inside ${formatBlockRef(parent, format)}. Replace the active outer block instead.`
+                      : `${prefix}.replaceBlockIds: ${ref} is not active.`,
+            )
+            continue
+        }
+
+        if (!required.has(blockId)) {
+            issues.push(
+                `${prefix}.replaceBlockIds: ${ref} is outside this range. Only blocks inside the range (including boundary blocks) can be replaced.`,
+            )
+            continue
+        }
+
+        if (!resolved.includes(blockId)) {
+            resolved.push(blockId)
+        }
+    }
+
+    if (issues.length > 0) {
+        throw new Error(
+            issues.length === 1 ? issues[0] : issues.map((issue) => `- ${issue}`).join("\n"),
+        )
+    }
+
+    return resolved
+}
+
+/**
+ * A block cannot be both kept (via its placeholder) and replaced in the same
+ * summary. Reject the ambiguity instead of guessing.
+ */
+export function validateReplacePlaceholderConflicts(
+    placeholders: ParsedBlockPlaceholder[],
+    replacedBlockIds: number[],
+    format: IdFormat,
+    prefix: string,
+): void {
+    if (replacedBlockIds.length === 0) {
+        return
+    }
+    const replaced = new Set(replacedBlockIds)
+    const conflicts = [
+        ...new Set(placeholders.map((p) => p.blockId).filter((id) => replaced.has(id))),
+    ]
+    if (conflicts.length === 0) {
+        return
+    }
+    const refs = conflicts.map((id) => formatBlockRef(id, format)).join(", ")
+    throw new Error(
+        `${prefix}: ${refs} is listed in replaceBlockIds but its placeholder is also in the summary. Either keep the block (placeholder) or replace it (replaceBlockIds), not both.`,
+    )
+}
+
+/**
+ * Messages covered only by replaced blocks. Their protected content (protected
+ * user messages, <protect> tags, protected tools) was carried inside the old
+ * summaries, so it must be re-extracted from the raw messages when the old
+ * text is replaced. Messages that are still covered by another active block
+ * keep their protected content in that block and are not re-opened.
+ */
+export function collectReopenedMessageIds(
+    replacedBlockIds: number[],
+    state: SessionState,
+    searchContext: SearchContext,
+): string[] {
+    if (replacedBlockIds.length === 0) {
+        return []
+    }
+
+    const replaced = new Set(replacedBlockIds)
+    const messagesState = state.prune.messages
+    const seen = new Set<string>()
+    const reopened: Array<{ messageId: string; rawIndex: number }> = []
+
+    for (const blockId of replacedBlockIds) {
+        const block = messagesState.blocksById.get(blockId)
+        if (!block) {
+            continue
+        }
+        for (const messageId of block.effectiveMessageIds) {
+            if (seen.has(messageId)) {
+                continue
+            }
+            seen.add(messageId)
+
+            const rawIndex = searchContext.rawIndexById.get(messageId)
+            if (rawIndex === undefined) {
+                continue
+            }
+            const entry = messagesState.byMessageId.get(messageId)
+            const activeIds = entry?.activeBlockIds ?? []
+            if (activeIds.some((id) => !replaced.has(id))) {
+                continue
+            }
+            reopened.push({ messageId, rawIndex })
+        }
+    }
+
+    reopened.sort((a, b) => a.rawIndex - b.rawIndex)
+    return reopened.map((item) => item.messageId)
 }
 
 export function resolveRanges(
@@ -49,6 +220,9 @@ export function resolveRanges(
             startId: entry.startId.trim(),
             endId: entry.endId.trim(),
             summary: entry.summary,
+            ...(entry.replaceBlockIds && entry.replaceBlockIds.length > 0
+                ? { replaceBlockIds: entry.replaceBlockIds.map((id) => id.trim()) }
+                : {}),
         }
 
         const { startReference, endReference } = resolveBoundaryIds(
@@ -177,11 +351,24 @@ export function injectBlockPlaceholders(
     summaryByBlockId: Map<number, CompressionBlock>,
     startReference: BoundaryReference,
     endReference: BoundaryReference,
+    replacedBlockIds: number[] = [],
 ): InjectedSummaryResult {
     let cursor = 0
     let expanded = summary
     const consumed: number[] = []
     const consumedSeen = new Set<number>()
+
+    // Replaced blocks are consumed (deactivated, coverage kept) without
+    // carrying their old summary text into the new one.
+    for (const blockId of replacedBlockIds) {
+        if (!summaryByBlockId.has(blockId)) {
+            throw new Error(`Compressed block not found: (b${blockId})`)
+        }
+        if (!consumedSeen.has(blockId)) {
+            consumedSeen.add(blockId)
+            consumed.push(blockId)
+        }
+    }
 
     if (placeholders.length > 0) {
         expanded = ""

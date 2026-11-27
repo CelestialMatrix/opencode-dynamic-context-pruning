@@ -15,6 +15,7 @@ export interface CompressRangeEntry {
     startId: string
     endId: string
     summary: string
+    replaceBlockIds?: string[]
 }
 
 export interface CompressRangeToolArgs {
@@ -105,4 +106,5 @@ export interface CompressionStateInput {
     compressMessageId: string
     compressCallId?: string
     summaryTokens: number
+    replacedBlockIds?: number[]
 }

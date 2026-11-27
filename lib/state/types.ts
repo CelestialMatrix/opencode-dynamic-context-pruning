@@ -50,6 +50,9 @@ export interface CompressionBlock {
     compressCallId?: string
     includedBlockIds: number[]
     consumedBlockIds: number[]
+    // Consumed blocks whose earlier summary text was explicitly replaced by this
+    // block's summary instead of being carried over. Absent when none were replaced.
+    replacedBlockIds?: number[]
     parentBlockIds: number[]
     directMessageIds: string[]
     directToolIds: string[]
