@@ -50,6 +50,33 @@ export function validateArgs(args: CompressRangeToolArgs): void {
     }
 }
 
+// Nearest active block among the ancestors of an inactive (nested) block, so
+// the error names a block the model can actually replace.
+function findActiveAncestorBlockId(
+    state: SessionState,
+    block: CompressionBlock,
+): number | undefined {
+    const blocksById = state.prune.messages.blocksById
+    const queue = [...block.parentBlockIds]
+    const visited = new Set<number>()
+    while (queue.length > 0) {
+        const parentId = queue.shift()
+        if (parentId === undefined || visited.has(parentId)) {
+            continue
+        }
+        visited.add(parentId)
+        const parent = blocksById.get(parentId)
+        if (!parent) {
+            continue
+        }
+        if (parent.active) {
+            return parent.blockId
+        }
+        queue.push(...parent.parentBlockIds)
+    }
+    return undefined
+}
+
 function parseReplaceBlockId(raw: string): number | null {
     const normalized = raw.trim().toLowerCase()
     const parenthesized = normalized.match(/^\(b([1-9]\d*)\)$/)
@@ -103,7 +130,7 @@ export function resolveReplaceBlockIds(
         if (!block.active) {
             const parent = block.deactivatedByUser
                 ? undefined
-                : (block.deactivatedByBlockId ?? block.parentBlockIds.at(-1))
+                : findActiveAncestorBlockId(state, block)
             issues.push(
                 block.deactivatedByUser
                     ? `${prefix}.replaceBlockIds: ${ref} was decompressed by the user; its messages are raw again and need no replacing.`
@@ -116,7 +143,7 @@ export function resolveReplaceBlockIds(
 
         if (!required.has(blockId)) {
             issues.push(
-                `${prefix}.replaceBlockIds: ${ref} is outside this range. Only blocks inside the range (including boundary blocks) can be replaced.`,
+                `${prefix}.replaceBlockIds: ${ref} is outside this range. Only blocks inside the range (including boundary blocks) can be replaced. Use ${ref} as startId or endId, or extend the range to include it.`,
             )
             continue
         }

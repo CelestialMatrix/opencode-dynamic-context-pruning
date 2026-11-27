@@ -549,7 +549,8 @@ test("replace re-attaches protected tags and protected user messages of replaced
     assert.match(b2.summary, /Never touch the vendored lexer\./)
     assert.match(b2.summary, /The following user messages were sent in this conversation verbatim:/)
     assert.match(b2.summary, /Try approach A\./)
-    // Each protected item appears once.
+    // The protect text appears twice by design: once inside the verbatim user
+    // message copy and once in the protected prompt information section.
     assert.equal(b2.summary.split("Never touch the vendored lexer.").length - 1, 2)
 })
 
@@ -785,4 +786,51 @@ test("tool description documents replaceBlockIds and when replacing is allowed",
         /Protected tool outputs \(for example subagent results\) inside replaced blocks are NOT re-attached/,
     )
     assert.match(rangeFormat("compact"), /block IDs \(@b1@\)/)
+})
+
+test("nested error names the active outer block even across several levels", async () => {
+    const h = createHarness()
+    await createFirstBlock(h)
+    await h.compress({
+        topic: "Level 2",
+        content: [{ startId: "b1", endId: "m0005", summary: "Level two." }],
+    })
+    await h.compress({
+        topic: "Level 3",
+        content: [{ startId: "b2", endId: "m0006", summary: "Level three." }],
+    })
+    assert.equal(block(h, 2).active, false)
+
+    await assert.rejects(
+        h.compress({
+            topic: "Bad",
+            content: [{ startId: "b3", endId: "b3", summary: "x", replaceBlockIds: ["b1"] }],
+        }),
+        /b1 is not active; it is already inside b3\./,
+    )
+})
+
+test("a batch with one invalid replace entry changes nothing", async () => {
+    const h = createHarness()
+    await h.compress({
+        topic: "Two blocks",
+        content: [
+            { startId: "m0001", endId: "m0002", summary: "OLD-ONE" },
+            { startId: "m0003", endId: "m0004", summary: "OLD-TWO" },
+        ],
+    })
+    const snapshot = JSON.stringify(serializePruneMessagesState(h.state.prune.messages))
+
+    await assert.rejects(
+        h.compress({
+            topic: "Batch",
+            content: [
+                { startId: "b1", endId: "b1", summary: "Dropped one.", replaceBlockIds: ["b1"] },
+                { startId: "b2", endId: "m0006", summary: "x", replaceBlockIds: ["b9"] },
+            ],
+        }),
+        /content\[1\]\.replaceBlockIds: b9 does not exist/,
+    )
+    assert.equal(JSON.stringify(serializePruneMessagesState(h.state.prune.messages)), snapshot)
+    assert.equal(block(h, 1).active, true)
 })

@@ -883,7 +883,10 @@ function mergeCompress(
         protectedTools: [...new Set([...base.protectedTools, ...(override.protectedTools ?? [])])],
         protectTags: override.protectTags ?? base.protectTags,
         protectUserMessages: override.protectUserMessages ?? base.protectUserMessages,
-        protectSubagentResults: override.protectSubagentResults ?? base.protectSubagentResults,
+        protectSubagentResults:
+            typeof override.protectSubagentResults === "boolean"
+                ? override.protectSubagentResults
+                : base.protectSubagentResults,
     }
 }
 
