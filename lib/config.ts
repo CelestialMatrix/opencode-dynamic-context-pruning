@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "fs
 import { join, dirname } from "path"
 import { homedir } from "os"
 import { parse } from "jsonc-parser/lib/esm/main.js"
+import { applySubagentResultProtection } from "./subagent-protection"
 import type { PluginInput } from "@opencode-ai/plugin"
 
 type ConfigContext = Pick<PluginInput, "directory"> & {
@@ -37,6 +38,10 @@ export interface CompressConfig {
     protectedTools: string[]
     protectTags: boolean
     protectUserMessages: boolean
+    // When false, completed subagent (task/subagent) outputs are no longer
+    // appended verbatim to compression summaries; they are summarized like
+    // any other tool output. Defaults to true (upstream behaviour).
+    protectSubagentResults: boolean
 }
 
 export interface Commands {
@@ -136,6 +141,7 @@ export const VALID_CONFIG_KEYS = new Set([
     "compress.protectedTools",
     "compress.protectTags",
     "compress.protectUserMessages",
+    "compress.protectSubagentResults",
     "strategies",
     "strategies.deduplication",
     "strategies.deduplication.enabled",
@@ -454,6 +460,17 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
             }
 
             if (
+                compress.protectSubagentResults !== undefined &&
+                typeof compress.protectSubagentResults !== "boolean"
+            ) {
+                errors.push({
+                    key: "compress.protectSubagentResults",
+                    expected: "boolean",
+                    actual: typeof compress.protectSubagentResults,
+                })
+            }
+
+            if (
                 typeof compress.iterationNudgeThreshold === "number" &&
                 compress.iterationNudgeThreshold < 1
             ) {
@@ -699,6 +716,7 @@ const defaultConfig: PluginConfig = {
         protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
         protectTags: false,
         protectUserMessages: false,
+        protectSubagentResults: true,
     },
     strategies: {
         deduplication: {
@@ -865,6 +883,7 @@ function mergeCompress(
         protectedTools: [...new Set([...base.protectedTools, ...(override.protectedTools ?? [])])],
         protectTags: override.protectTags ?? base.protectTags,
         protectUserMessages: override.protectUserMessages ?? base.protectUserMessages,
+        protectSubagentResults: override.protectSubagentResults ?? base.protectSubagentResults,
     }
 }
 
@@ -1013,5 +1032,5 @@ export function getConfig(ctx: ConfigContext): PluginConfig {
         config = mergeLayer(config, result.data)
     }
 
-    return config
+    return applySubagentResultProtection(config)
 }

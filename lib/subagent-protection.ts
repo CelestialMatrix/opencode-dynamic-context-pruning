@@ -1,0 +1,17 @@
+import type { PluginConfig } from "./config"
+
+export const SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["task", "subagent"])
+
+// compress.protectedTools is merged as a union with the defaults, so a user
+// cannot remove the default "task" entry by listing tools. The
+// compress.protectSubagentResults switch does: when false, completed subagent
+// outputs are no longer appended verbatim to compression summaries.
+export function applySubagentResultProtection(config: PluginConfig): PluginConfig {
+    if (config.compress.protectSubagentResults !== false) {
+        return config
+    }
+    config.compress.protectedTools = config.compress.protectedTools.filter(
+        (name) => !SUBAGENT_TOOL_NAMES.has(name),
+    )
+    return config
+}

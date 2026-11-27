@@ -247,6 +247,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "When enabled, your messages are never lost during compression"
+                },
+                "protectSubagentResults": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "When enabled (default), completed subagent (task/subagent) outputs are appended verbatim to compression summaries. Set to false to summarize them like any other tool output."
                 }
             },
             "default": {
@@ -261,7 +266,8 @@
                 "nudgeForce": "soft",
                 "protectedTools": [],
                 "protectTags": false,
-                "protectUserMessages": false
+                "protectUserMessages": false,
+                "protectSubagentResults": true
             }
         },
         "strategies": {

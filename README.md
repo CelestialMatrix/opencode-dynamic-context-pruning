@@ -45,6 +45,8 @@ DCP supports two compression modes:
 
 In `range` mode, when a new compression overlaps an earlier one, the earlier summary is nested inside the new one so information is preserved through layers of compression rather than diluted away. In both modes, protected tool outputs (such as subagents and skills) and protected file patterns are kept in compression summaries, ensuring that the most important information is never lost. You can also enable `protectUserMessages` to preserve your messages verbatim during compression, though note that large prompts (e.g. copy-pasting log files in the prompt) will then never be compressed away.
 
+Earlier summaries are kept by default. A `range` entry can list blocks in `replaceBlockIds` to replace their old summary text with the new summary instead (for example to drop a block that is no longer needed by using it as both `startId` and `endId` with a one-line summary). Protected user messages and `<protect>` text from replaced blocks are re-attached; protected tool outputs from replaced blocks are not. `/dcp decompress` on the new block restores the replaced blocks. Set `compress.protectSubagentResults` to `false` to stop appending subagent outputs verbatim to summaries at all.
+
 ### Deduplication
 
 Identifies repeated tool calls (same tool, same arguments) and keeps only the most recent output. Recalculated when the compress tool runs, so prompt cache is only impacted alongside compression.
@@ -162,6 +164,9 @@ Each level overrides the previous, so project settings take priority over global
         // Preserve your messages during compression.
         // Warning: large copy-pasted prompts will never be compressed away
         "protectUserMessages": false,
+        // Append completed subagent outputs verbatim to summaries.
+        // Set to false to summarize them like any other tool output
+        "protectSubagentResults": true,
     },
     // Automatic pruning strategies
     "strategies": {
