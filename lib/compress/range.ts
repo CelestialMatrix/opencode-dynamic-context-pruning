@@ -123,9 +123,9 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     ctx.state,
                     searchContext,
                 )
-                // Protected content is collected from raw messages of this range plus
-                // messages re-opened by replaced blocks. Without a replace request this
-                // is exactly the original selection.
+                // Protected user messages and <protect> text are collected from raw
+                // messages of this range plus messages re-opened by replaced blocks.
+                // Without a replace request this is exactly the original selection.
                 const protectedSelection =
                     reopenedMessageIds.length === 0
                         ? plan.selection
@@ -178,11 +178,14 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     ctx.state,
                     ctx.config.experimental.allowSubAgents,
                     summaryWithPromptInfo,
-                    protectedSelection,
+                    // Protected tool outputs of replaced blocks are deliberately not
+                    // re-attached: an explicit replace declares that old output obsolete
+                    // (it is usually the bulk of an old block, e.g. subagent reports).
+                    // Decompress restores the replaced block with its outputs.
+                    plan.selection,
                     searchContext,
                     ctx.config.compress.protectedTools,
                     ctx.config.protectedFilePatterns,
-                    reopened,
                 )
 
                 const completedSummary = appendMissingBlockSummaries(

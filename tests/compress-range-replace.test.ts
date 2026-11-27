@@ -553,7 +553,7 @@ test("replace re-attaches protected tags and protected user messages of replaced
     assert.equal(b2.summary.split("Never touch the vendored lexer.").length - 1, 2)
 })
 
-test("replace re-attaches protected tool outputs of replaced blocks", async () => {
+test("replace does not re-attach protected tool outputs of replaced blocks", async () => {
     const config = buildConfig()
     config.compress.protectedTools = ["important_tool"]
     const h = createHarness({
@@ -563,6 +563,7 @@ test("replace re-attaches protected tool outputs of replaced blocks", async () =
             toolMessage(sessionID, "msg-2", "important_tool", "IMPORTANT-OUTPUT-42", 2),
             message(sessionID, "msg-3", "user", "Next.", 3),
             message(sessionID, "msg-4", "assistant", "Done.", 4),
+            toolMessage(sessionID, "msg-5", "important_tool", "NEW-OUTPUT-7", 5),
         ],
     })
     await h.compress({
@@ -576,7 +577,7 @@ test("replace re-attaches protected tool outputs of replaced blocks", async () =
         content: [
             {
                 startId: "b1",
-                endId: "m0004",
+                endId: "m0005",
                 summary: "Ran the tool, then finished.",
                 replaceBlockIds: ["b1"],
             },
@@ -585,8 +586,22 @@ test("replace re-attaches protected tool outputs of replaced blocks", async () =
 
     const b2 = block(h, 2)
     assert.doesNotMatch(b2.summary, new RegExp(OLD_TEXT))
+    // Old protected output of the replaced block is dropped on purpose ...
+    assert.doesNotMatch(b2.summary, /IMPORTANT-OUTPUT-42/)
+    // ... while protected output of new raw messages in the range is still kept.
     assert.match(b2.summary, /The following protected tools were used/)
-    assert.match(b2.summary, /IMPORTANT-OUTPUT-42/)
+    assert.match(b2.summary, /NEW-OUTPUT-7/)
+    // Decompress restores the old block including its protected output.
+    await handleDecompressCommand({
+        client: h.client,
+        state: h.state,
+        logger: h.logger,
+        sessionId: h.sessionID,
+        messages: h.rawMessages,
+        args: ["2"],
+    })
+    assert.equal(block(h, 1).active, true)
+    assert.match(block(h, 1).summary, /IMPORTANT-OUTPUT-42/)
 })
 
 test("protected content of messages still covered by a kept block is not duplicated", async () => {
@@ -765,5 +780,9 @@ test("tool description documents replaceBlockIds and when replacing is allowed",
         /User requirements, decisions and constraints that still apply are never obsolete/,
     )
     assert.match(prompt, /one-time full prompt cache rebuild/)
+    assert.match(
+        prompt,
+        /Protected tool outputs \(for example subagent results\) inside replaced blocks are NOT re-attached/,
+    )
     assert.match(rangeFormat("compact"), /block IDs \(@b1@\)/)
 })

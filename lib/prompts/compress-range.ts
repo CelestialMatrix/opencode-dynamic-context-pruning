@@ -55,7 +55,7 @@ When an earlier summary is no longer needed, or can be stated much shorter, list
 - Only content that is no longer needed may be dropped or shortened: dead ends, superseded versions, finished work that nothing depends on anymore. User requirements, decisions and constraints that still apply are never obsolete; keep them.
 - Do not put the placeholder of a replaced block in the summary.
 - Only active blocks inside the range can be replaced. A block nested inside another block is replaced through its outer block.
-- Protected content from replaced blocks (protected user messages, protected tags, protected tool outputs) is re-attached automatically.
+- Protected user messages and protected tags from replaced blocks are re-attached automatically. Protected tool outputs (for example subagent results) inside replaced blocks are NOT re-attached: copy into your summary whatever from them still matters.
 - Rewriting an earlier summary changes old context and can force a one-time full prompt cache rebuild. Do it when it frees a substantial amount, not for small savings.
 - If you omit \`replaceBlockIds\`, nothing is replaced.
 

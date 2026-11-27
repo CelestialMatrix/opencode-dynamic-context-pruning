@@ -122,17 +122,12 @@ export async function appendProtectedTools(
     searchContext: SearchContext,
     protectedTools: string[],
     protectedFilePatterns: string[] = [],
-    reopenedMessageIds: ReadonlySet<string> = new Set(),
 ): Promise<string> {
     const protectedOutputs: string[] = []
 
     for (const messageId of selection.messageIds) {
         const existingCompressionEntry = state.prune.messages.byMessageId.get(messageId)
-        if (
-            existingCompressionEntry &&
-            existingCompressionEntry.activeBlockIds.length > 0 &&
-            !reopenedMessageIds.has(messageId)
-        ) {
+        if (existingCompressionEntry && existingCompressionEntry.activeBlockIds.length > 0) {
             continue
         }
 
