@@ -33,8 +33,10 @@ npm run compile
 ```
 
 The install flag allows development against the different OpenTUI peer versions
-used by OpenCode V1 and V2. This also installs the bundled test logger's
-dependencies through the [tests/logger](tests/logger/) npm workspace.
+used by OpenCode V1 and V2. The bundled test logger in [tests/logger](tests/logger/)
+resolves its dependencies from the root install. It is not an npm workspace in this fork,
+because npm runs a preparation step for Git dependencies that declare workspaces, which
+fails inside OpenCode.
 
 Run the checks relevant to your changes before submitting a pull request:
 
