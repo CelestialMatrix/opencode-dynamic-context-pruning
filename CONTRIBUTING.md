@@ -29,7 +29,7 @@ Use Node.js and npm. From your checkout:
 
 ```sh
 npm ci --legacy-peer-deps
-npm run build
+npm run compile
 ```
 
 The install flag allows development against the different OpenTUI peer versions

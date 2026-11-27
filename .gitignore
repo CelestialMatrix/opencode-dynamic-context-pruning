@@ -2,8 +2,8 @@
 node_modules/
 bun.lock
 
-# Build output
-dist/
+# Build output (root dist/ is committed in this fork so OpenCode can install it from Git)
+tests/logger/dist/
 *.tgz
 
 # Logs

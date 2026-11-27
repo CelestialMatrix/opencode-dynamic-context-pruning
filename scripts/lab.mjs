@@ -18,7 +18,7 @@ execFileSync("npm", ["pack", "--pack-destination", artifacts], {
     stdio: "pipe",
 })
 if (!live && !process.argv.includes("--built")) {
-    execFileSync("npm", ["run", "build"], { cwd: repo, stdio: "inherit" })
+    execFileSync("npm", ["run", "compile"], { cwd: repo, stdio: "inherit" })
 }
 execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", artifacts], {
     cwd: repo,

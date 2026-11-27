@@ -25,9 +25,9 @@
     },
     "scripts": {
         "clean": "rm -rf dist",
-        "build": "npm run clean && tsup && tsc --emitDeclarationOnly",
+        "compile": "npm run clean && tsup && tsc --emitDeclarationOnly",
         "verify:package": "node scripts/verify-package.mjs",
-        "check:package": "npm run build && npm run verify:package",
+        "check:package": "npm run compile && npm run verify:package",
         "prepublishOnly": "npm run check:package",
         "dev": "opencode plugin dev",
         "sandbox": "node scripts/sandbox.mjs",

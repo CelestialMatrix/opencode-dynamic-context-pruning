@@ -174,7 +174,7 @@ async function main() {
     const directories = [join(repo, "tests/logger")]
     if (dcp === "local") directories.unshift(repo)
     for (const directory of directories) {
-        command("npm", ["run", "build"], directory)
+        command("npm", ["run", directory === repo ? "compile" : "build"], directory)
         const packed = JSON.parse(
             command(
                 "npm",
