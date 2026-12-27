@@ -23,6 +23,8 @@ export declare const hasContent: (message: WithParts) => boolean;
 export declare function buildToolIdList(state: SessionState, messages: WithParts[]): string[];
 export declare const replaceBlockIdsWithBlocked: (text: string, format?: IdFormat) => string;
 export declare const stripHallucinationsFromString: (text: string, format?: IdFormat) => string;
+export declare function cleanResponsesEvent(json: string): string;
+export declare function cleanResponsesStream(body: ReadableStream<Uint8Array>): import("node:stream/web").ReadableStream<Uint8Array<ArrayBufferLike>>;
 export declare const stripHallucinations: (messages: WithParts[], format?: IdFormat) => void;
 export {};
 //# sourceMappingURL=utils.d.ts.map

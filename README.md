@@ -7,7 +7,7 @@ Automatically reduces token usage in OpenCode by managing conversation context.
 
 ![DCP in action](assets/images/dcp-demo9.png)
 
-> **CelestialMatrix fork.** Installed straight from Git: `"plugins": ["github:CelestialMatrix/opencode-dynamic-context-pruning#feat/replace-compression-blocks"]`. The compiled `dist/` is committed, so OpenCode can load the plugin without a build step. Run `npm run compile` and commit the updated `dist/` whenever you change `lib/`. The script is called `compile` and not `build` on purpose: npm treats a Git dependency with a `build` script as needing preparation, which fails inside OpenCode. This fork adds `replaceBlockIds` to range compression and the `compress.protectSubagentResults` option (see below).
+> **CelestialMatrix fork.** Installed straight from Git: `"plugins": ["github:CelestialMatrix/opencode-dynamic-context-pruning#master"]`. The compiled `dist/` is committed, so OpenCode can load the plugin without a build step. Run `npm run compile` and commit the updated `dist/` whenever you change `lib/`. The script is called `compile` and not `build` on purpose: npm treats a Git dependency with a `build` script as needing preparation, which fails inside OpenCode. This fork adds `replaceBlockIds` to range compression and the `compress.protectSubagentResults` option (see below).
 
 ## Installation
 

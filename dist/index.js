@@ -5928,6 +5928,48 @@ var stripHallucinationsFromString = (text, format2 = "xml") => {
   const withoutKnownSuffixes = text.replace(INJECTED_MESSAGE_ID_SUFFIX_REGEX, "").replace(HALLUCINATED_PARAMETER_SUFFIX_REGEX, "");
   return withoutKnownSuffixes.replace(DCP_PAIRED_TAG_REGEX, "").replace(DCP_UNPAIRED_TAG_REGEX, "");
 };
+var ECHOED_TAIL_REGEX = new RegExp(
+  `(?:<dcp-system-reminder>(?:(?!</dcp-system-reminder>)[\\s\\S])*</dcp-system-reminder>|${COMPACT_TAG_REGEX.source})$`,
+  "i"
+);
+function cleanResponsesEvent(json) {
+  if (!json.includes('"response.output_item.done"')) return json;
+  const event = JSON.parse(json);
+  if (event.type !== "response.output_item.done" || event.item?.type !== "message") return json;
+  if (!Array.isArray(event.item.content)) return json;
+  let last;
+  for (const part of event.item.content) if (part.type === "output_text") last = part;
+  if (typeof last?.text !== "string") return json;
+  let text = last.text.trimEnd();
+  if (!ECHOED_TAIL_REGEX.test(text)) return json;
+  while (ECHOED_TAIL_REGEX.test(text)) text = text.replace(ECHOED_TAIL_REGEX, "").trimEnd();
+  last.text = text;
+  return JSON.stringify(event);
+}
+function cleanResponsesStream(body) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let pending = "";
+  return body.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+        pending = lines.pop();
+        let out = "";
+        for (const line of lines) {
+          if (line.startsWith("data: "))
+            out += "data: " + cleanResponsesEvent(line.slice(6));
+          else out += line;
+          out += "\n";
+        }
+        controller.enqueue(encoder.encode(out));
+      },
+      flush(controller) {
+        controller.enqueue(encoder.encode(pending + decoder.decode()));
+      }
+    })
+  );
+}
 var stripHallucinations = (messages, format2 = "xml") => {
   for (const message of messages) {
     for (const part of message.parts) {
@@ -8626,6 +8668,15 @@ async function setup(ctx) {
     limits.clear();
     for (const model of editor.list())
       limits.set(`${model.providerID}/${model.id}`, model.limit.context);
+  });
+  await ctx.session.hook("http.response", (event) => {
+    if (!event.response.body) return;
+    if (!new URL(event.request.url).pathname.endsWith("/responses")) return;
+    event.response = new Response(cleanResponsesStream(event.response.body), event.response);
+  });
+  const sockets = ctx.session;
+  await sockets.hook("experimental.ws.receive", (event) => {
+    event.frame = cleanResponsesEvent(event.frame);
   });
   for (const kind of ["context", "compaction"])
     await ctx.session.hook(
