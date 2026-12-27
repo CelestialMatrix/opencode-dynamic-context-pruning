@@ -67,7 +67,7 @@ To support the original author, you can [donate on Ko-fi](https://ko-fi.com/dans
 
 ## How It Works
 
-DCP reduces context size through a compress tool and automatic cleanup. Pruning does not modify your session history: DCP replaces pruned content with placeholders before sending requests to your LLM. The only text it edits is new replies, where it removes DCP tags that the model copied by mistake. On OpenCode V2 this works only for providers that use the OpenAI Responses API.
+DCP reduces context size through a compress tool and automatic cleanup. Pruning does not modify your session history: DCP replaces pruned content with placeholders before sending requests to your LLM. The only text it edits is new replies, where it removes DCP tags, which models sometimes copy. On OpenCode V1 it removes them anywhere in the reply. On V2 it removes them only at the end, and only for providers that use the OpenAI Responses API.
 
 ### Compress
 
@@ -78,7 +78,7 @@ DCP supports two compression modes:
 - `range` mode compresses contiguous spans of conversation into one or more summaries.
 - `message` mode (experimental) compresses individual raw messages independently, letting the model manage context much more surgically.
 
-In `range` mode, when a new compression overlaps an earlier one, the earlier summary is nested inside the new one so information is preserved through layers of compression rather than diluted away. In both modes, protected tool outputs (such as subagents and skills) and protected file patterns are kept in compression summaries, ensuring that the most important information is never lost. You can also enable `protectUserMessages` to preserve your messages verbatim during compression, though note that large prompts (e.g. copy-pasting log files in the prompt) will then never be compressed away.
+In `range` mode, when a new compression overlaps an earlier one, the earlier summary is nested inside the new one so information is preserved through layers of compression rather than diluted away. In both modes, protected tool outputs (such as subagents and skills) and outputs for protected file patterns are appended to compression summaries. This fork adds two exceptions: replaced blocks do not get their protected tool outputs back, and `protectSubagentResults: false` leaves subagent outputs out. You can also enable `protectUserMessages` to preserve your messages verbatim during compression, though note that large prompts (e.g. copy-pasting log files in the prompt) will then never be compressed away.
 
 #### Replacing earlier summaries
 
@@ -104,7 +104,7 @@ DCP uses its own config file, searched in order:
 2. Custom config directory: `$OPENCODE_CONFIG_DIR/dcp.jsonc` (or `dcp.json`), if `OPENCODE_CONFIG_DIR` is set
 3. Project: `.opencode/dcp.jsonc` (or `dcp.json`) in your project's `.opencode` directory
 
-Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
+Each level overrides the previous, so project settings take priority over global. `protectedTools` and `protectedFilePatterns` lists are combined instead of replaced. Restart OpenCode after making config changes.
 
 The file that DCP creates on first run points to the upstream schema, which does not know `compress.protectSubagentResults`, so your editor may mark that key as invalid. Use the `$schema` line shown below to avoid this.
 
@@ -159,7 +159,7 @@ The file that DCP creates on first run points to the upstream schema, which does
         "customPrompts": false,
     },
     // Protect file operations from pruning via glob patterns
-    // Patterns match tool parameters.filePath (e.g. read/write/edit)
+    // Patterns match the file path of a tool call (e.g. read/write/edit/patch)
     "protectedFilePatterns": [],
     // Unified context compression tool and behavior settings
     "compress": {
@@ -167,6 +167,7 @@ The file that DCP creates on first run points to the upstream schema, which does
         // or experimental "message" (compress individual raw messages)
         "mode": "range",
         // Permission mode: "allow" (no prompt), "ask" (prompt), "deny" (tool not registered)
+        // On OpenCode V2, "ask" needs version 2.0.29 or newer
         "permission": "allow",
         // Show compression content in a chat notification
         "showCompression": false,
@@ -235,12 +236,15 @@ The file that DCP creates on first run points to the upstream schema, which does
 
 ### Commands
 
-DCP provides a TUI panel and one prompt-producing slash command:
+DCP provides a TUI panel and a slash command:
 
 - `/dcp` — Opens the DCP panel with context, stats, and manual-mode controls.
 - `/dcp-compress [focus]` — Asks the model to run one compression pass. Optional focus text directs what content to compress, following the active `compress.mode`.
 
 On OpenCode V2, `/dcp` also accepts the subcommands `context`, `stats`, `sweep`, `manual`, `compress`, `decompress <n>`, and `recompress <n>`.
+
+> [!NOTE]
+> On OpenCode V2, DCP cannot show text replies or notifications yet. `/dcp context` and `/dcp stats` show nothing, so use the panel instead. The other subcommands work without a visible reply, and `pruneNotification`, `pruneNotificationType`, and `showCompression` have no visible effect. With `debug` set to `true`, the replies are written to the DCP log, including the list of blocks from `/dcp decompress` without a number.
 
 ### Prompt Overrides
 
@@ -257,7 +261,13 @@ This feature is disabled by default. Set `experimental.customPrompts` to `true` 
 
 When enabled, managed defaults are written to `~/.config/opencode/dcp-prompts/defaults/` as plain-text prompt files. A single `README.md` in that directory explains each prompt and how to create overrides.
 
-To customize behavior, add a file with the same name under an overrides directory and edit it as plain text.
+To customize a prompt, add a plain-text file with the same name, such as `system.md`, to one of these directories. The first match wins:
+
+1. `.opencode/dcp-prompts/overrides/` in your project
+2. `$OPENCODE_CONFIG_DIR/dcp-prompts/overrides/`, if `OPENCODE_CONFIG_DIR` is set
+3. `~/.config/opencode/dcp-prompts/overrides/`
+
+Message and block IDs look different on OpenCode V1 and V2, so an override must use the format of the version it runs on.
 
 To reset an override, delete the matching file from your overrides directory.
 
@@ -269,9 +279,9 @@ Each `protectedTools` array adds to the defaults of its own section:
 - `compress.protectedTools` appends the outputs of these tools to the compressed summary. Defaults: `task`, `skill`, `todowrite`, `todoread`.
 - `strategies.deduplication.protectedTools` and `strategies.purgeErrors.protectedTools` exclude tools from these strategies. They are empty by default.
 
-On OpenCode V2, an entry for `task` also covers `subagent`.
+On OpenCode V2, an entry for `task` also covers `subagent`, `bash` also covers `shell`, and `apply_patch` also covers `patch`.
 
-In this fork, setting `compress.protectSubagentResults` to `false` removes `task` and `subagent` from `compress.protectedTools`, even if you listed them yourself.
+In this fork, setting `compress.protectSubagentResults` to `false` removes `task` and `subagent` from `compress.protectedTools`, even if you listed them yourself. Wildcard entries that match them still apply.
 
 ## Impact on Prompt Caching
 

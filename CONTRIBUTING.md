@@ -43,7 +43,7 @@ without a build step:
 
 ## Development Setup
 
-Use Node.js and npm. From your checkout:
+Use Node.js 22.19 or newer and npm. From your checkout:
 
 ```sh
 npm ci --legacy-peer-deps
