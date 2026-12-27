@@ -1,40 +1,73 @@
-# Dynamic Context Pruning Plugin
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/dansmolsky)
-[![npm version](https://img.shields.io/npm/v/@tarquinen/opencode-dcp.svg)](https://www.npmjs.com/package/@tarquinen/opencode-dcp)
+# Dynamic Context Pruning (CelestialMatrix fork)
 
 Automatically reduces token usage in OpenCode by managing conversation context.
 
+> **This is the CelestialMatrix fork of DCP, not the original.** It is based on upstream release [v3.2.2](https://github.com/Tarquinen/opencode-dynamic-context-pruning/releases/tag/v3.2.2) of [Dynamic Context Pruning](https://github.com/Tarquinen/opencode-dynamic-context-pruning) by Tarquinen and contributors, who wrote almost all of it. CelestialMatrix has modified it since 27 November 2026. The license is unchanged: AGPL-3.0-or-later.
+
 ![DCP in action](assets/images/dcp-demo9.png)
 
-> **CelestialMatrix fork.** Installed straight from Git: `"plugins": ["github:CelestialMatrix/opencode-dynamic-context-pruning#master"]`. The compiled `dist/` is committed, so OpenCode can load the plugin without a build step. Run `npm run compile` and commit the updated `dist/` whenever you change `lib/`. The script is called `compile` and not `build` on purpose: npm treats a Git dependency with a `build` script as needing preparation, which fails inside OpenCode. This fork adds `replaceBlockIds` to range compression and the `compress.protectSubagentResults` option (see below).
+## What This Fork Changes
+
+- **Replace old summaries:** in `range` mode, the model can list earlier compressed blocks in `replaceBlockIds`. Its new summary then replaces their text instead of carrying it along. See [Replacing earlier summaries](#replacing-earlier-summaries).
+- **Subagent results are optional:** set `compress.protectSubagentResults` to `false` to stop appending complete subagent outputs to summaries. The default, `true`, is the upstream behavior.
+- **Installed from Git:** the compiled `dist/` is committed, so OpenCode loads the plugin without a build step. This fork has no npm release; the npm package `@tarquinen/opencode-dcp` is the original.
+- **`compile` instead of `build`:** the build script is renamed and the npm workspace is removed. Either one would make npm prepare the package during a Git install, which fails inside OpenCode.
+
+If the model never uses `replaceBlockIds` and `protectSubagentResults` keeps its default, compression works as in upstream v3.2.2. The model still sees a longer tool description, because it explains the new field.
 
 ## Installation
 
-Install from the OpenCode V2 CLI:
+These steps are for OpenCode V2. Add the fork to `plugins` in your `opencode.json`, for example the global one in `~/.config/opencode/`:
 
-```bash
-opencode plugin add @tarquinen/opencode-dcp@latest
+```jsonc
+{
+    "plugins": ["github:CelestialMatrix/opencode-dynamic-context-pruning#master"],
+}
 ```
 
-This installs the package and adds it to your global OpenCode config.
-
-## Project Status
-
-Development on DCP has slowed because most new context-management work has moved to [Sleev](https://sleev.ai) and the `sleev` CLI.
-
-Sleev builds on DCP's core ideas with more advanced context management and significantly better performance. It's a local proxy that already supports Claude Code, Codex, OpenCode, Pi, and Hermes, and can be extended to support any harness.
-
-DCP remains available for OpenCode plugin users, but new features are landing in Sleev first. If you are starting fresh, we recommend trying Sleev:
+Or let the OpenCode CLI add it to your global config:
 
 ```bash
-npm i -g sleev
-sleev
+opencode plugin add 'github:CelestialMatrix/opencode-dynamic-context-pruning#master'
 ```
+
+If the original is already installed, replace its entry instead of adding a second one. Both use the plugin ID `opencode-dcp`.
+
+The code still supports OpenCode V1 (1.18.29 or newer), but installing this fork from Git has not been tested there. For V1, use a local checkout as described in [CONTRIBUTING.md](CONTRIBUTING.md#local-installation).
+
+### Updating
+
+`#master` names a Git branch. According to the [OpenCode plugin documentation](https://opencode.ai/docs/plugins/), OpenCode V2 checks such plugins at startup and every 24 hours, then installs and reloads a newer version by itself. To update at once, run:
+
+```bash
+opencode plugin update 'github:CelestialMatrix/opencode-dynamic-context-pruning#master'
+```
+
+To stay on one version, use a complete commit hash instead of `master`.
+
+DCP's own `autoUpdate` setting does not update this fork. It only applies to npm installs on OpenCode V1.
+
+### Going back to the original
+
+Replace the fork's entry in `plugins` with the original package:
+
+```jsonc
+{
+    "plugins": ["@tarquinen/opencode-dcp@latest"],
+}
+```
+
+Then remove `compress.protectSubagentResults` from your `dcp.jsonc`, because the original reports it as an unknown key. If you use [prompt overrides](#prompt-overrides), also remove any mention of `replaceBlockIds` from them. The rest of your configuration works with both.
+
+## About the Original Project
+
+DCP is developed at [Tarquinen/opencode-dynamic-context-pruning](https://github.com/Tarquinen/opencode-dynamic-context-pruning). According to the original README, its development has slowed because most new context-management work has moved to [Sleev](https://sleev.ai), which it recommends to new users.
+
+To support the original author, you can [donate on Ko-fi](https://ko-fi.com/dansmolsky). Donations go to the author of DCP, not to this fork.
 
 ## How It Works
 
-DCP reduces context size through a compress tool and automatic cleanup. Your session history is never modified — DCP replaces pruned content with placeholders before sending requests to your LLM.
+DCP reduces context size through a compress tool and automatic cleanup. Pruning does not modify your session history: DCP replaces pruned content with placeholders before sending requests to your LLM. The only text it edits is new replies, where it removes DCP tags that the model copied by mistake. On OpenCode V2 this works only for providers that use the OpenAI Responses API.
 
 ### Compress
 
@@ -47,7 +80,13 @@ DCP supports two compression modes:
 
 In `range` mode, when a new compression overlaps an earlier one, the earlier summary is nested inside the new one so information is preserved through layers of compression rather than diluted away. In both modes, protected tool outputs (such as subagents and skills) and protected file patterns are kept in compression summaries, ensuring that the most important information is never lost. You can also enable `protectUserMessages` to preserve your messages verbatim during compression, though note that large prompts (e.g. copy-pasting log files in the prompt) will then never be compressed away.
 
-Earlier summaries are kept by default. A `range` entry can list blocks in `replaceBlockIds` to replace their old summary text with the new summary instead (for example to drop a block that is no longer needed by using it as both `startId` and `endId` with a one-line summary). Protected user messages and `<protect>` text from replaced blocks are re-attached; protected tool outputs from replaced blocks are not. `/dcp decompress` on the new block restores the replaced blocks. Set `compress.protectSubagentResults` to `false` to stop appending subagent outputs verbatim to summaries at all.
+#### Replacing earlier summaries
+
+This is an addition of this fork. By default, the text of an earlier summary stays inside the new one, so compressing over it frees nothing from that block. In `range` mode, the model can list such blocks in `replaceBlockIds`, and its new summary replaces their text. To drop a block that is no longer needed, it uses the block as both `startId` and `endId` and writes a one-line summary.
+
+- With `protectUserMessages` or `protectTags` enabled, the protected user messages or `<protect>` text from replaced blocks are attached again.
+- Protected tool outputs from replaced blocks are not attached again.
+- On OpenCode V2, `/dcp decompress <n>` with the number of the new block restores the blocks it replaced.
 
 ### Deduplication
 
@@ -67,6 +106,8 @@ DCP uses its own config file, searched in order:
 
 Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
 
+The file that DCP creates on first run points to the upstream schema, which does not know `compress.protectSubagentResults`, so your editor may mark that key as invalid. Use the `$schema` line shown below to avoid this.
+
 > [!NOTE]
 > If your model has a smaller context window, lower `compress.minContextLimit` and `compress.maxContextLimit` in your configuration to match the available context.
 
@@ -78,11 +119,11 @@ Each level overrides the previous, so project settings take priority over global
 
 ```jsonc
 {
-    "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
+    "$schema": "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json",
     // Enable or disable the plugin
     "enabled": true,
-    // Automatically update npm-installed DCP when a newer npm latest is available.
-    // Version-locked plugin specs are not updated.
+    // Only for npm installs of the original DCP on OpenCode V1.
+    // Has no effect on this fork, which is installed from Git
     "autoUpdate": true,
     // Enable debug logging to ~/.config/opencode/logs/dcp/
     "debug": false,
@@ -166,7 +207,7 @@ Each level overrides the previous, so project settings take priority over global
         // Preserve your messages during compression.
         // Warning: large copy-pasted prompts will never be compressed away
         "protectUserMessages": false,
-        // Append completed subagent outputs verbatim to summaries.
+        // Fork option: append completed subagent outputs verbatim to summaries.
         // Set to false to summarize them like any other tool output
         "protectSubagentResults": true,
     },
@@ -199,6 +240,8 @@ DCP provides a TUI panel and one prompt-producing slash command:
 - `/dcp` — Opens the DCP panel with context, stats, and manual-mode controls.
 - `/dcp-compress [focus]` — Asks the model to run one compression pass. Optional focus text directs what content to compress, following the active `compress.mode`.
 
+On OpenCode V2, `/dcp` also accepts the subcommands `context`, `stats`, `sweep`, `manual`, `compress`, `decompress <n>`, and `recompress <n>`.
+
 ### Prompt Overrides
 
 DCP exposes the following editable prompts:
@@ -220,12 +263,15 @@ To reset an override, delete the matching file from your overrides directory.
 
 ### Protected Tools
 
-By default, these tools are always protected from pruning:
-`task`, `skill`, `todowrite`, `todoread`, `compress`, `batch`, `plan_enter`, `plan_exit`, `write`, `edit`
+Each `protectedTools` array adds to the defaults of its own section:
 
-The `protectedTools` arrays in `commands` and `strategies` add to this default list.
+- `commands.protectedTools` protects tool outputs from `/dcp sweep`. Defaults: `task`, `skill`, `todowrite`, `todoread`, `compress`, `batch`, `plan_enter`, `plan_exit`, `write`, `edit`.
+- `compress.protectedTools` appends the outputs of these tools to the compressed summary. Defaults: `task`, `skill`, `todowrite`, `todoread`.
+- `strategies.deduplication.protectedTools` and `strategies.purgeErrors.protectedTools` exclude tools from these strategies. They are empty by default.
 
-For the `compress` tool, `compress.protectedTools` ensures specific tool outputs are appended to the compressed summary. By default it includes `task`, `skill`, `todowrite`, and `todoread`.
+On OpenCode V2, an entry for `task` also covers `subagent`.
+
+In this fork, setting `compress.protectSubagentResults` to `false` removes `task` and `subagent` from `compress.protectedTools`, even if you listed them yourself.
 
 ## Impact on Prompt Caching
 
@@ -241,9 +287,10 @@ balance depends on your conversation, compression frequency, and provider pricin
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, local installation,
-and testing with the V1/V2 sandbox.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, local installation, testing with the V1/V2 sandbox, and the rules for the committed `dist/`.
+
+This repository has no issue tracker. Please report a problem to the original project only if it also occurs with the original package.
 
 ## License
 
-AGPL-3.0-or-later
+AGPL-3.0-or-later, the same as the original. See [LICENSE](LICENSE).

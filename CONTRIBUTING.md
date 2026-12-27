@@ -2,6 +2,11 @@
 
 Thank you for your interest in contributing to Dynamic Context Pruning (DCP)!
 
+This is the CelestialMatrix fork of
+[Tarquinen/opencode-dynamic-context-pruning](https://github.com/Tarquinen/opencode-dynamic-context-pruning).
+Changes that are not specific to this fork are better proposed to the original project.
+The license section below is taken from the original project without changes.
+
 ## License and Contributions
 
 This project uses the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
@@ -21,7 +26,20 @@ This arrangement ensures the project remains Open Source while providing a path 
 2.  Create a feature branch.
 3.  Implement your changes and add tests if applicable (please NO AI SLOP).
 4.  Ensure all tests pass and the code is formatted.
-5.  Submit a Pull Request.
+5.  Submit a Pull Request against this fork's `master` branch.
+
+## Fork Rules
+
+OpenCode installs this fork straight from Git, so every commit on `master` must work
+without a build step:
+
+- Run `npm run compile` after changing the source and commit the updated `dist/`.
+- Do not add `workspaces` or a script named `build`, `prepare`, `prepack`, `preinstall`,
+  `install`, or `postinstall` to the root [package.json](package.json). Each of them makes
+  npm prepare the package during a Git install, which fails inside OpenCode.
+- Do not publish to npm. The package keeps its original name, which belongs to the
+  original project.
+- Bring in upstream releases with a merge, then rebuild `dist/`.
 
 ## Development Setup
 
@@ -34,16 +52,15 @@ npm run compile
 
 The install flag allows development against the different OpenTUI peer versions
 used by OpenCode V1 and V2. The bundled test logger in [tests/logger](tests/logger/)
-resolves its dependencies from the root install. It is not an npm workspace in this fork,
-because npm runs a preparation step for Git dependencies that declare workspaces, which
-fails inside OpenCode.
+resolves its dependencies from the root install. It is not an npm workspace in this fork
+(see [Fork Rules](#fork-rules)).
 
 Run the checks relevant to your changes before submitting a pull request:
 
 ```sh
 npm test                  # DCP and request-logger tests
 npm run typecheck         # TypeScript validation
-npm run check:package     # Build and validate the npm package
+npm run check:package     # Build and validate the packed plugin
 npm run format:check      # Formatting
 ```
 
@@ -121,8 +138,8 @@ npm run sandbox -- --logs                  # Latest log paths and capture counts
 npm run sandbox -- --path                  # Current profile's host directory
 npm run sandbox -- -- --continue           # Resume a session
 npm run sandbox -- --opencode VERSION      # Use an exact release for this launch
-npm run sandbox -- --dcp latest --fresh    # Test the published npm DCP in a new profile
-npm run sandbox -- --dcp 3.2.0             # Test a specific npm DCP release
+npm run sandbox -- --dcp latest --fresh    # Test the original npm DCP in a new profile
+npm run sandbox -- --dcp 3.2.0             # Test a specific original npm release
 npm run sandbox -- --transport http        # Select V2's transport
 npm run sandbox -- --model PROVIDER/MODEL   # Select a model available to your account
 ```
@@ -134,7 +151,7 @@ Add `--v1` to manage the V1 sandbox. Model and transport choices persist.
 An exact version override applies only to that launch; otherwise the latest stable
 release is selected. `--fresh` selects a new profile for subsequent launches.
 `--dcp VERSION` uses `@tarquinen/opencode-dcp@VERSION` through OpenCode's npm plugin
-loader instead of building local DCP. It accepts npm versions, tags, and ranges on
+loader instead of building local DCP. That package is the original, not this fork. It accepts npm versions, tags, and ranges on
 both V1 and V2. The test logger is still built locally. The DCP choice applies only
 to that launch; omit it or use `--dcp local` to return to the checkout.
 You can edit `dcp.jsonc` and CLI preferences; `opencode.json` is launcher-managed.
@@ -150,8 +167,7 @@ dcp-sandbox
 
 ### Request Logs
 
-The logger is development-only tooling and is excluded from DCP's published npm
-package. Each launch has `raw/` and `readable/` directories under its timestamped log folder.
+The logger is development-only tooling and is excluded from the packed plugin. Each launch has `raw/` and `readable/` directories under its timestamped log folder.
 The launcher manages the WebSocket relay and readable-log watcher. Requests appear
 as they are sent; assembled responses appear when they finish, while the session
 stays open. `--logs` only shows paths and capture counts.
