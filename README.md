@@ -10,10 +10,11 @@ Automatically reduces token usage in OpenCode by managing conversation context.
 
 - **Replace old summaries:** in `range` mode, the model can list earlier compressed blocks in `replaceBlockIds`. Its new summary then replaces their text instead of carrying it along. See [Replacing earlier summaries](#replacing-earlier-summaries).
 - **Subagent results are optional:** set `compress.protectSubagentResults` to `false` to stop appending complete subagent outputs to summaries. The default, `true`, is the upstream behavior.
+- **Different default prompts:** the `system`, `context-limit-nudge`, `turn-nudge` and `iteration-nudge` prompts are rewritten. The model is told to compress only finished work, routine reminders say that they are optional, and the context limit reminder asks for one large compression that also replaces or drops finished old summaries. In `message` mode, the prompts leave out everything about `replaceBlockIds`. The `compress-range` and `compress-message` tool descriptions keep the upstream text, apart from the `replaceBlockIds` section in `compress-range`. See [Prompt overrides](#prompt-overrides) for how to get the upstream wording back.
 - **Installed from Git:** the compiled `dist/` is committed, so OpenCode loads the plugin without a build step. This fork has no npm release; the npm package `@tarquinen/opencode-dcp` is the original.
 - **`compile` instead of `build`:** the build script is renamed and the npm workspace is removed. Either one would make npm prepare the package during a Git install, which fails inside OpenCode.
 
-If the model never uses `replaceBlockIds` and `protectSubagentResults` keeps its default, compression works as in upstream v3.2.2. The model still sees a longer tool description, because it explains the new field.
+Because of the different default prompts, the model decides differently when and how much to compress than with upstream v3.2.2, even if it never uses `replaceBlockIds`. With the upstream prompts restored as overrides and `protectSubagentResults` at its default, compression works as in upstream v3.2.2 as long as the model never uses `replaceBlockIds`. The model still sees two differences in `range` mode: the `compress-range` tool description explains the new field, and the compressed block guidance appended to reminders mentions it. Neither can be overridden.
 
 ## Installation
 
@@ -270,6 +271,13 @@ To customize a prompt, add a plain-text file with the same name, such as `system
 Message and block IDs look different on OpenCode V1 and V2, so an override must use the format of the version it runs on.
 
 To reset an override, delete the matching file from your overrides directory.
+
+This fork's defaults for `system`, `context-limit-nudge`, `turn-nudge` and `iteration-nudge` differ from upstream. To get the upstream wording back, take the text of these prompts from upstream's [`lib/prompts/` at v3.2.2](https://github.com/Tarquinen/opencode-dynamic-context-pruning/tree/v3.2.2/lib/prompts) and save each as an override with the matching file name, such as `turn-nudge.md`. Copy only the text inside the template string, write each escaped backtick `` \` `` as a plain `` ` ``, and leave out the `<dcp-system-reminder>` tags. Upstream's `system` prompt inserts the message ID markers for the ID format through `${markers}`. Replace that placeholder with the line for your OpenCode version:
+
+```text
+V2: `@4@`, `@b1@`, `@blocked@`, priority labels
+V1: `<dcp-message-id>`
+```
 
 ### Protected Tools
 

@@ -1,10 +1,8 @@
 export const TURN_NUDGE = `<dcp-system-reminder>
-Evaluate the conversation for compressible ranges.
+Optional context check. This is not a request to compress.
 
-If any messages are cleanly closed and unlikely to be needed again, use the compress tool on them.
-If direction has shifted, compress earlier ranges that are now less relevant.
+Compress only if a task or topic is completely finished: its result is verified or accepted, and you will not need its raw details (code, tool output, error messages) again. Finishing one step of a task that is still running does not count. If nothing meets that bar, ignore this reminder, keep working and do not mention it.
 
-The goal is to filter noise and distill key information so context accumulation stays under control.
-Keep active context uncompressed.
+If something does qualify, cover the whole finished piece of work in one call instead of several small slices. Prefer finished work that is not compressed yet and leave existing compressed blocks alone.
 </dcp-system-reminder>
 `

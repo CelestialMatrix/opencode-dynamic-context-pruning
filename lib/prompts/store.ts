@@ -6,7 +6,8 @@ import { systemPrompt } from "./system"
 import { rangePrompt } from "./compress-range"
 import { messagePrompt } from "./compress-message"
 import type { IdFormat } from "../message-ids"
-import { CONTEXT_LIMIT_NUDGE } from "./context-limit-nudge"
+import type { CompressMode } from "../config"
+import { contextLimitNudge } from "./context-limit-nudge"
 import { TURN_NUDGE } from "./turn-nudge"
 import { ITERATION_NUDGE } from "./iteration-nudge"
 import { MANUAL_MODE_SYSTEM_EXTENSION, SUBAGENT_SYSTEM_EXTENSION } from "./extensions/system"
@@ -124,12 +125,12 @@ const DCP_SYSTEM_REMINDER_TAG_REGEX =
     /^\s*<dcp-system-reminder\b[^>]*>[\s\S]*<\/dcp-system-reminder>\s*$/i
 const DEFAULTS_README_FILE = "README.md"
 
-function bundledPrompts(format: IdFormat): Record<EditablePromptField, string> {
+function bundledPrompts(format: IdFormat, mode: CompressMode): Record<EditablePromptField, string> {
     return {
-        system: systemPrompt(format),
+        system: systemPrompt(format, mode),
         compressRange: rangePrompt(format),
         compressMessage: messagePrompt(format),
-        contextLimitNudge: CONTEXT_LIMIT_NUDGE,
+        contextLimitNudge: contextLimitNudge(mode),
         turnNudge: TURN_NUDGE,
         iterationNudge: ITERATION_NUDGE,
     }
@@ -331,11 +332,12 @@ export class PromptStore {
         workingDirectory: string,
         customPromptsEnabled = false,
         idFormat: IdFormat = "xml",
+        mode: CompressMode = "range",
     ) {
         this.logger = logger
         this.paths = resolvePromptPaths(workingDirectory)
         this.customPromptsEnabled = customPromptsEnabled
-        this.bundled = bundledPrompts(idFormat)
+        this.bundled = bundledPrompts(idFormat, mode)
         this.runtimePrompts = createBundledRuntimePrompts(this.bundled)
 
         if (this.customPromptsEnabled) {

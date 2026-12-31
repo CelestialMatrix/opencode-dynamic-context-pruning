@@ -1,6 +1,8 @@
 #!/usr/bin/env npx tsx
 
+import type { CompressMode } from "../lib/config"
 import { Logger } from "../lib/logger"
+import type { IdFormat } from "../lib/message-ids"
 import { renderSystemPrompt } from "../lib/prompts"
 import { PromptStore, PROMPT_KEYS, type PromptKey, type RuntimePrompts } from "../lib/prompts/store"
 
@@ -43,6 +45,8 @@ Options:
   --system-manual          Print system prompt with manual extension
   --system-subagent        Print system prompt with subagent extension
   --system-all             Print system prompt with both extensions
+  --mode <range|message>   Compress mode for the defaults (default: range)
+  --format <xml|compact>   ID format for the defaults: xml (V1) or compact (V2) (default: xml)
 
 Prompt keys:
   system, compress-range, compress-message,
@@ -52,11 +56,26 @@ Examples:
   npm run dcp -- --list
   npm run dcp -- --show compress-range
   npm run dcp -- --system-all
+  npm run dcp -- --show context-limit-nudge --mode message --format compact
 `)
     process.exit(0)
 }
 
-const store = new PromptStore(new Logger(false), process.cwd())
+function optionValue<T extends string>(name: string, allowed: readonly T[], fallback: T): T {
+    const index = args.indexOf(name)
+    if (index < 0) return fallback
+    const value = args[index + 1]
+    if (!allowed.includes(value as T)) {
+        console.error(`${name} must be one of: ${allowed.join(", ")}`)
+        process.exit(1)
+    }
+    return value as T
+}
+
+const mode = optionValue<CompressMode>("--mode", ["range", "message"], "range")
+const format = optionValue<IdFormat>("--format", ["xml", "compact"], "xml")
+
+const store = new PromptStore(new Logger(false), process.cwd(), false, format, mode)
 store.reload()
 
 const runtimePrompts = store.getRuntimePrompts()

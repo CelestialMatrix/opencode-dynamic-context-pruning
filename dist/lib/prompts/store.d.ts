@@ -1,5 +1,6 @@
 import type { Logger } from "../logger";
 import type { IdFormat } from "../message-ids";
+import type { CompressMode } from "../config";
 export type PromptKey = "system" | "compress-range" | "compress-message" | "context-limit-nudge" | "turn-nudge" | "iteration-nudge";
 export interface RuntimePrompts {
     system: string;
@@ -18,7 +19,7 @@ export declare class PromptStore {
     private readonly customPromptsEnabled;
     private runtimePrompts;
     private readonly bundled;
-    constructor(logger: Logger, workingDirectory: string, customPromptsEnabled?: boolean, idFormat?: IdFormat);
+    constructor(logger: Logger, workingDirectory: string, customPromptsEnabled?: boolean, idFormat?: IdFormat, mode?: CompressMode);
     getRuntimePrompts(): RuntimePrompts;
     reload(): void;
     private getOverrideCandidates;

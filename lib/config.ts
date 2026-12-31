@@ -16,7 +16,7 @@ type ConfigContext = Pick<PluginInput, "directory"> & {
 }
 
 type Permission = "ask" | "allow" | "deny"
-type CompressMode = "range" | "message"
+export type CompressMode = "range" | "message"
 
 export interface Deduplication {
     enabled: boolean

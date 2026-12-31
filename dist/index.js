@@ -5213,40 +5213,24 @@ import { join as join4, dirname as dirname2 } from "path";
 import { homedir as homedir4 } from "os";
 
 // lib/prompts/system.ts
-function systemPrompt(format2 = "xml") {
-  const markers = format2 === "compact" ? "`@4@`, `@b1@`, `@blocked@`, priority labels" : "`<dcp-message-id>`";
+function systemPrompt(format2 = "xml", mode = "range") {
+  const markers = format2 === "compact" ? "`@4@`, `@b1@`, `@blocked@` or priority labels" : "`<dcp-message-id>`";
+  const replaceBlocks = mode === "range" ? " Compressing over an existing block keeps its full text unless you list that block in `replaceBlockIds`; then your new summary replaces the old text. Use that only when the old summary is no longer needed or can be stated much shorter, and only when it frees a substantial amount, because it changes old context and can force a one-time full cache rebuild." : "";
   return `
-You operate in a context-constrained environment. Manage context continuously to avoid buildup and preserve retrieval quality. Efficient context management is paramount for your agentic performance.
+You operate in a context-limited environment. The \`compress\` tool is your only tool for managing context: it replaces older conversation content with a technical summary that you write.
 
-The ONLY tool you have for context management is \`compress\`. It replaces older conversation content with technical summaries you produce.
+Message ID markers (such as ${markers}) and \`<dcp-system-reminder>\` tags are environment-injected metadata. Do not output them.
 
-${markers} and \`<dcp-system-reminder>\` tags are environment-injected metadata. Do not output them.
+WHEN TO COMPRESS
+Compress when a task or topic is genuinely finished: its result is verified or accepted and the raw conversation has served its purpose. Concluded research, finished and verified implementation, and abandoned dead ends qualify. Do not compress work that is still in progress, raw content you may need for upcoming edits or exact references, or merely to keep the context small. It is fine to carry a large context while a task is running.
 
-THE PHILOSOPHY OF COMPRESS
-\`compress\` transforms conversation content into dense, high-fidelity summaries. This is not cleanup - it is crystallization. Your summary becomes the authoritative record of what transpired.
+Routine reminders are optional checks that you may ignore. A reminder saying that the maximum context limit is reached is mandatory.
 
-Think of compression as phase transitions: raw exploration becomes refined understanding. The original context served its purpose; your summary now carries that understanding forward.
+OBSOLETE CONTENT
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. When you compress it, reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only. User requirements and decisions that still apply are never obsolete.
 
-COMPRESS WHEN
-
-A section is genuinely closed and the raw conversation has served its purpose:
-
-- Research concluded and findings are clear
-- Implementation finished and verified
-- Exploration exhausted and patterns understood
-- Dead-end noise can be discarded without waiting for a whole chapter to close
-
-DO NOT COMPRESS IF
-
-- Raw context is still relevant and needed for edits or precise references
-- The target content is still actively in progress
-- You may need exact code, error messages, or file contents in the immediate next steps
-
-Before compressing, ask: _"Is this section closed enough to become summary-only right now?"_
-
-Evaluate conversation signal-to-noise REGULARLY. Use \`compress\` deliberately with quality-first summaries. Prioritize stale content intelligently to maintain a high-signal context window that supports your agency.
-
-It is of your responsibility to keep a sharp, high-quality context window for optimal performance.
+HOW TO COMPRESS
+Cover a whole finished piece of work in one call. Your summary becomes the authoritative record, so keep user intent, decisions, results and open points exact. Write it complete but without noise.${replaceBlocks}
 `;
 }
 var SYSTEM = systemPrompt();
@@ -5385,42 +5369,53 @@ General cleanup should be done periodically between other normal compression too
 var COMPRESS_MESSAGE = messagePrompt();
 
 // lib/prompts/context-limit-nudge.ts
-var CONTEXT_LIMIT_NUDGE = `<dcp-system-reminder>
+var RANGE_SELECTION = `FREE A LARGE AMOUNT, NOT A SMALL SLICE
+Compress large parts in ONE call, with several ranges if needed. Include every closed range of raw (not yet compressed) content: all finished work, old and recent, and especially bulky tool output. Aim to free at least a quarter of the current context if this is safely possible. Keep verbatim only what the current task still needs.
+
+EXISTING COMPRESSED BLOCKS
+Compressing over an existing compressed block keeps its text in full unless you list it in \`replaceBlockIds\`. Without that, it frees nothing from that block. With it, your new summary replaces the old text: carry over what still matters, and drop a block that is no longer needed by using it as both \`startId\` and \`endId\` with a one-line summary. Large old blocks, especially ones full of old subagent results, are the best candidates once their work is finished. User requirements and decisions that still apply are never obsolete. Replacing changes old context and can force one full cache rebuild, so do it when it frees a lot.
+
+If little raw content is left, replace or drop large finished blocks as described above, compress what you can as tightly as is safe, and continue the task on your own. Do not stop to ask the user and do not suggest a new chat.`;
+var MESSAGE_SELECTION = `FREE A LARGE AMOUNT, NOT A SMALL SLICE
+Compress large parts in ONE call, with many messages if needed. Include every closed raw (not yet compressed) message: all finished work, old and recent, and especially bulky tool output. Aim to free at least a quarter of the current context if this is safely possible. Keep verbatim only what the current task still needs.
+
+If little raw content is left, compress what you can as tightly as is safe, and continue the task on your own. Do not stop to ask the user and do not suggest a new chat.`;
+function contextLimitNudge(mode = "range") {
+  return `<dcp-system-reminder>
 CRITICAL WARNING: MAX CONTEXT LIMIT REACHED
 
-You are at or beyond the configured max context threshold. This is an emergency context-recovery moment.
+The context is at or above the configured maximum. Do not rely on any automatic fallback: if the window fills up, the session can fail. You MUST use the \`compress\` tool now. If you are in the middle of an atomic operation, finish that step first, then compress immediately.
 
-You MUST use the \`compress\` tool now. Do not continue normal exploration until compression is handled.
+${mode === "range" ? RANGE_SELECTION : MESSAGE_SELECTION}
 
-If you are in the middle of a critical atomic operation, finish that atomic step first, then compress immediately.
-
-SELECTION PROCESS
-Start from older, resolved history and capture as much stale context as safely possible in one pass.
-Avoid the newest active working messages unless it is clearly closed.
+OBSOLETE CONTENT
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. Reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only.
 
 SUMMARY REQUIREMENTS
-Your summary MUST cover all essential details from the selected messages so work can continue.
+Your summary MUST cover all essential details from the selected messages that are still needed, so work can continue.
 If the compressed range includes user messages, preserve user intent exactly. Prefer direct quotes for short user messages to avoid semantic drift.
 </dcp-system-reminder>
 `;
+}
+var CONTEXT_LIMIT_NUDGE = contextLimitNudge();
 
 // lib/prompts/turn-nudge.ts
 var TURN_NUDGE = `<dcp-system-reminder>
-Evaluate the conversation for compressible ranges.
+Optional context check. This is not a request to compress.
 
-If any messages are cleanly closed and unlikely to be needed again, use the compress tool on them.
-If direction has shifted, compress earlier ranges that are now less relevant.
+Compress only if a task or topic is completely finished: its result is verified or accepted, and you will not need its raw details (code, tool output, error messages) again. Finishing one step of a task that is still running does not count. If nothing meets that bar, ignore this reminder, keep working and do not mention it.
 
-The goal is to filter noise and distill key information so context accumulation stays under control.
-Keep active context uncompressed.
+If something does qualify, cover the whole finished piece of work in one call instead of several small slices. Prefer finished work that is not compressed yet and leave existing compressed blocks alone.
 </dcp-system-reminder>
 `;
 
 // lib/prompts/iteration-nudge.ts
 var ITERATION_NUDGE = `<dcp-system-reminder>
-You've been iterating for a while after the last user message.
+Optional context check. This is not a request to compress. Having worked for many steps is no reason on its own.
 
-If there is a closed portion that is unlikely to be referenced immediately (for example, finished research before implementation), use the compress tool on it now.
+Compress only if a task or topic is completely finished: its result is verified or accepted, and you will not need its raw details (code, tool output, error messages) again. Finishing one step of a task that is still running does not count. If nothing meets that bar, ignore this reminder, keep working and do not mention it.
+
+If something does qualify, cover the whole finished piece of work in one call instead of several small slices. Prefer finished work that is not compressed yet and leave existing compressed blocks alone.
 </dcp-system-reminder>
 `;
 
@@ -5510,12 +5505,12 @@ var HTML_COMMENT_REGEX = /<!--[\s\S]*?-->/g;
 var LEGACY_INLINE_COMMENT_LINE_REGEX = /^[ \t]*\/\/.*?\/\/[ \t]*$/gm;
 var DCP_SYSTEM_REMINDER_TAG_REGEX = /^\s*<dcp-system-reminder\b[^>]*>[\s\S]*<\/dcp-system-reminder>\s*$/i;
 var DEFAULTS_README_FILE = "README.md";
-function bundledPrompts(format2) {
+function bundledPrompts(format2, mode) {
   return {
-    system: systemPrompt(format2),
+    system: systemPrompt(format2, mode),
     compressRange: rangePrompt(format2),
     compressMessage: messagePrompt(format2),
-    contextLimitNudge: CONTEXT_LIMIT_NUDGE,
+    contextLimitNudge: contextLimitNudge(mode),
     turnNudge: TURN_NUDGE,
     iterationNudge: ITERATION_NUDGE
   };
@@ -5674,11 +5669,11 @@ var PromptStore = class {
   customPromptsEnabled;
   runtimePrompts;
   bundled;
-  constructor(logger, workingDirectory, customPromptsEnabled = false, idFormat = "xml") {
+  constructor(logger, workingDirectory, customPromptsEnabled = false, idFormat = "xml", mode = "range") {
     this.logger = logger;
     this.paths = resolvePromptPaths(workingDirectory);
     this.customPromptsEnabled = customPromptsEnabled;
-    this.bundled = bundledPrompts(idFormat);
+    this.bundled = bundledPrompts(idFormat, mode);
     this.runtimePrompts = createBundledRuntimePrompts(this.bundled);
     if (this.customPromptsEnabled) {
       this.ensureDefaultFiles();
@@ -6232,7 +6227,7 @@ function buildCompressedBlockGuidance(state) {
   return [
     "Compressed block context:",
     `- Active compressed blocks in this session: ${blockCount} (${blockList})`,
-    `- If your selected compression range includes any listed block, include each required placeholder exactly once in the summary using \`${state.idFormat === "compact" ? "@b1@" : "(bN)"}\`.`
+    `- If your selected compression range includes any listed block, include each required placeholder exactly once in the summary using \`${state.idFormat === "compact" ? "@b1@" : "(bN)"}\`, except blocks you list in \`replaceBlockIds\` (their placeholders are rejected).`
   ].join("\n");
 }
 function renderMessagePriorityGuidance(priorityLabel, refs) {
@@ -8582,7 +8577,8 @@ async function setup(ctx) {
     logger,
     ctx.location.directory,
     config.experimental.customPrompts,
-    "compact"
+    "compact",
+    config.compress.mode
   );
   const sessions = /* @__PURE__ */ new Map();
   const queues = /* @__PURE__ */ new Map();
@@ -8884,7 +8880,13 @@ var server = (async (ctx) => {
   }
   const logger = new Logger(config.debug);
   const state = createSessionState();
-  const prompts = new PromptStore(logger, ctx.directory, config.experimental.customPrompts);
+  const prompts = new PromptStore(
+    logger,
+    ctx.directory,
+    config.experimental.customPrompts,
+    "xml",
+    config.compress.mode
+  );
   const hostPermissions = {
     global: void 0,
     agents: {}
