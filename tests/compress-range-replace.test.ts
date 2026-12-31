@@ -783,7 +783,7 @@ test("tool description documents replaceBlockIds and when replacing is allowed",
     assert.match(prompt, /one-time full prompt cache rebuild/)
     assert.match(
         prompt,
-        /Protected tool outputs \(for example subagent results\) inside replaced blocks are NOT re-attached/,
+        /Protected tool outputs \(for example skill output\) inside replaced blocks are NOT re-attached/,
     )
     assert.match(rangeFormat("compact"), /block IDs \(@b1@\)/)
 })

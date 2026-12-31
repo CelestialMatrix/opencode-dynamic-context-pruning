@@ -1,3 +1,5 @@
+import type { CompressMode } from "../../config"
+
 export const MANUAL_MODE_SYSTEM_EXTENSION = `<dcp-system-reminder>
 Manual mode is enabled. Do NOT use compress unless the user has explicitly triggered it through a manual marker.
 
@@ -18,15 +20,21 @@ All subsequent messages in the session will have IDs.
 </dcp-system-reminder>
 `
 
-export function buildProtectedToolsExtension(protectedTools: string[]): string {
+export function buildProtectedToolsExtension(
+    protectedTools: string[],
+    mode: CompressMode = "range",
+): string {
     if (protectedTools.length === 0) {
         return ""
     }
 
     const toolList = protectedTools.map((t) => `\`${t}\``).join(", ")
+    const replaced =
+        mode === "range"
+            ? ", unless the block holding them is listed in `replaceBlockIds`: then copy what still matters"
+            : ""
     return `<dcp-system-reminder>
 The following tools are environment-managed: ${toolList}.
-Their outputs are automatically preserved during compression.
-Do not include their content in compress tool summaries — the environment retains it independently.
+Compression keeps their outputs, so do not copy them into summaries${replaced}.
 </dcp-system-reminder>`
 }

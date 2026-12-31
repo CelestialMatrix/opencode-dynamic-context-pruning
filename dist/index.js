@@ -865,7 +865,7 @@ var ParseErrorCode;
 // lib/subagent-protection.ts
 var SUBAGENT_TOOL_NAMES = /* @__PURE__ */ new Set(["task", "subagent"]);
 function applySubagentResultProtection(config) {
-  if (config.compress.protectSubagentResults !== false) {
+  if (config.compress.protectSubagentResults === true) {
     return config;
   }
   config.compress.protectedTools = config.compress.protectedTools.filter(
@@ -1346,7 +1346,7 @@ var defaultConfig = {
     turns: 4
   },
   experimental: {
-    allowSubAgents: false,
+    allowSubAgents: true,
     customPrompts: false
   },
   protectedFilePatterns: [],
@@ -1354,16 +1354,16 @@ var defaultConfig = {
     mode: "range",
     permission: "allow",
     showCompression: false,
-    summaryBuffer: true,
-    maxContextLimit: 1e5,
-    minContextLimit: 5e4,
-    nudgeFrequency: 5,
-    iterationNudgeThreshold: 15,
+    summaryBuffer: false,
+    maxContextLimit: "80%",
+    minContextLimit: "30%",
+    nudgeFrequency: 10,
+    iterationNudgeThreshold: 40,
     nudgeForce: "soft",
     protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
-    protectTags: false,
+    protectTags: true,
     protectUserMessages: false,
-    protectSubagentResults: true
+    protectSubagentResults: false
   },
   strategies: {
     deduplication: {
@@ -1415,12 +1415,13 @@ function getConfigPaths(ctx) {
   }
   return { global, configDir, project: project2 };
 }
+var CONFIG_SCHEMA_URL = "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json";
 function createDefaultConfig() {
   if (!existsSync(GLOBAL_CONFIG_DIR)) {
     mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true });
   }
   const configContent = `{
-  "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json"
+  "$schema": "${CONFIG_SCHEMA_URL}"
 }
 `;
   writeFileSync(GLOBAL_CONFIG_PATH_JSONC, configContent, "utf-8");
@@ -1835,7 +1836,7 @@ THE FORMAT OF COMPRESS
     {
       startId: string,     // Boundary ID at range start: ${ids}
       endId: string,       // Boundary ID at range end: ${ids}
-      summary: string,     // Complete technical summary replacing all content in range
+      summary: string,     // Technical summary; kept blocks go in as placeholders
       replaceBlockIds?: string[] // Optional: block IDs (${blockIds}) inside this range whose old summary your summary replaces
     }
   ]
@@ -5227,7 +5228,7 @@ Compress when a task or topic is genuinely finished: its result is verified or a
 Routine reminders are optional checks that you may ignore. A reminder saying that the maximum context limit is reached is mandatory.
 
 OBSOLETE CONTENT
-Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. When you compress it, reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only. User requirements and decisions that still apply are never obsolete.
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. When you compress it, reduce it to a line or two that says what it was and why it no longer matters. User requirements and decisions that still apply are never obsolete.
 
 HOW TO COMPRESS
 Cover a whole finished piece of work in one call. Your summary becomes the authoritative record, so keep user intent, decisions, results and open points exact. Write it complete but without noise.${replaceBlocks}
@@ -5245,12 +5246,11 @@ function rangePrompt(format2 = "xml") {
 
 THE SUMMARY
 Your summary must be EXHAUSTIVE. Capture file paths, function signatures, decisions made, constraints discovered, key findings... EVERYTHING that maintains context integrity. This is not a brief note - it is an authoritative record so faithful that the original conversation adds no value.
+Yet be LEAN. Strip away the noise: verbose tool outputs, back-and-forth exploration. Obsolete content (dead ends, superseded versions, outdated tool output) gets a line or two saying what it was and why it no longer matters. User requirements and decisions that still apply are never obsolete.
 
 USER INTENT FIDELITY
 When the compressed range includes user messages, preserve the user's intent with extra care. Do not change scope, constraints, priorities, acceptance criteria, or requested outcomes.
 Directly quote user messages when they are short enough to include safely. Direct quotes are preferred when they best preserve exact meaning.
-
-Yet be LEAN. Strip away the noise: failed attempts that led nowhere, verbose tool outputs, back-and-forth exploration. What remains should be pure signal - golden nuggets of detail that preserve full understanding with zero ambiguity.
 
 COMPRESSED BLOCK PLACEHOLDERS
 When the selected range includes previously compressed blocks, use this exact placeholder format when referencing one:
@@ -5265,11 +5265,10 @@ ${compact ? "Compressed block IDs look like `@b1@`, distinct from raw message ID
 
 Rules:
 
-- Include every required block placeholder exactly once, except blocks you list in \`replaceBlockIds\` (see below).
+- Include every required block placeholder exactly once, except blocks you list in \`replaceBlockIds\` (see below). A missing one is appended after your summary, out of chronological order.
 - Do not invent placeholders for blocks outside the selected range.
 - Treat \`${placeholder}\` placeholders as RESERVED TOKENS. Do not emit \`${placeholder}\` text anywhere except intentional placeholders.
 - If you need to mention a block in prose, use plain text like \`compressed ${compact ? "block 1" : "bN"}\` (not as a placeholder).
-- Preflight check before finalizing: the set of \`${placeholder}\` placeholders in your summary must exactly match the required set minus any replaced blocks, with no duplicates.
 
 These placeholders are semantic references. They will be replaced with the full stored compressed block content when the tool processes your output.
 
@@ -5291,7 +5290,7 @@ When an earlier summary is no longer needed, or can be stated much shorter, list
 - Only content that is no longer needed may be dropped or shortened: dead ends, superseded versions, finished work that nothing depends on anymore. User requirements, decisions and constraints that still apply are never obsolete; keep them.
 - Do not put the placeholder of a replaced block in the summary.
 - Only active blocks inside the range can be replaced. A block nested inside another block is replaced through its outer block.
-- Protected user messages and protected tags from replaced blocks are re-attached automatically. Protected tool outputs (for example subagent results) inside replaced blocks are NOT re-attached: copy into your summary whatever from them still matters.
+- Protected user messages and protected tags from replaced blocks are re-attached automatically. Protected tool outputs (for example skill output) inside replaced blocks are NOT re-attached: copy into your summary whatever from them still matters.
 - Rewriting an earlier summary changes old context and can force a one-time full prompt cache rebuild. Do it when it frees a substantial amount, not for small savings.
 - If you omit \`replaceBlockIds\`, nothing is replaced.
 
@@ -5326,13 +5325,11 @@ function messagePrompt(format2 = "xml") {
 
 THE SUMMARY
 Your summary must be EXHAUSTIVE. Capture file paths, function signatures, decisions made, constraints discovered, key findings, tool outcomes, and user intent details that matter... EVERYTHING that preserves the value of the selected message after the raw message is removed.
+Yet be LEAN. Strip away the noise: verbose tool output and repetition. Obsolete content (dead ends, superseded versions, outdated tool output) gets a line or two saying what it was and why it no longer matters; a message without significant decisions, code changes or user requirements gets one line. User requirements and decisions that still apply are never obsolete.
 
 USER INTENT FIDELITY
 When a selected message contains user intent, preserve that intent with extra care. Do not change scope, constraints, priorities, acceptance criteria, or requested outcomes.
 Directly quote short user instructions when that best preserves exact meaning.
-
-Yet be LEAN. Strip away the noise: failed attempts that led nowhere, verbose tool output, and repetition. What remains should be pure signal - golden nuggets of detail that preserve full understanding with zero ambiguity.
-If a message contains no significant technical decisions, code changes, or user requirements, produce a minimal one-line summary rather than a detailed one.
 
 MESSAGE IDS
 You specify individual raw messages by ID using the injected IDs visible in the conversation:
@@ -5342,8 +5339,8 @@ You specify individual raw messages by ID using the injected IDs visible in the 
 ${compact ? "Each message has an ID like `@7@ [high]`." : 'Each message has an ID inside XML metadata tags like `<dcp-message-id priority="high">m0007</dcp-message-id>`.'}
 The same ID tag appears in every tool output of the message it belongs to \u2014 each unique ID identifies one complete message.
 Treat these tags as message metadata only, not as content to summarize. ${compact ? "Copy the whole ID, including both `@` characters, into `messageId`, without the priority label." : "Use only the inner `mNNNN` value as the `messageId`."}
-${compact ? "The `[low]`, `[medium]`, and `[high]` labels indicate relative context cost." : "The `priority` attribute indicates relative context cost."} You MUST compress high-priority messages when their full text is no longer necessary for the active task.
-If prior compress-tool results are present, always compress and summarize them minimally only as part of a broader compression pass. Do not invoke the compress tool solely to re-compress an earlier compression result.
+${compact ? "The `[low]`, `[medium]`, and `[high]` labels indicate relative context cost." : "The `priority` attribute indicates relative context cost."} When you compress finished work, start with its high-priority messages.
+Compress earlier compress-tool results only within a broader compression pass, with a minimal summary. Never call the compress tool just to re-compress them.
 Messages marked as \`${compact ? "@blocked@" : "<dcp-message-id>BLOCKED</dcp-message-id>"}\` cannot be compressed.
 
 Rules:
@@ -5359,11 +5356,11 @@ Each entry should summarize exactly one message, and the tool can receive as man
 
 GENERAL CLEANUP
 Use the topic "general cleanup" for broad cleanup passes.
-During general cleanup, compress all medium and high-priority messages that are not relevant to the active task.
+During general cleanup, compress medium and high-priority messages whose work is finished and that the active task no longer needs.
 Optimize for reducing context footprint, not for grouping messages by topic.
 Do not compress away still-active instructions, unresolved questions, or constraints that are likely to matter soon.
 Prioritize the earliest messages in the context as they will be the least relevant to the active task.
-General cleanup should be done periodically between other normal compression tool passes, not as the primary form of compression.
+General cleanup supplements normal compression passes; it is not the primary form of compression.
 `;
 }
 var COMPRESS_MESSAGE = messagePrompt();
@@ -5389,11 +5386,11 @@ The context is at or above the configured maximum. Do not rely on any automatic 
 ${mode === "range" ? RANGE_SELECTION : MESSAGE_SELECTION}
 
 OBSOLETE CONTENT
-Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. Reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only.
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. Reduce it to a line or two that says what it was and why it no longer matters.
 
 SUMMARY REQUIREMENTS
 Your summary MUST cover all essential details from the selected messages that are still needed, so work can continue.
-If the compressed range includes user messages, preserve user intent exactly. Prefer direct quotes for short user messages to avoid semantic drift.
+If the compressed content includes user messages, preserve user intent exactly. Prefer direct quotes for short user messages to avoid semantic drift.
 </dcp-system-reminder>
 `;
 }
@@ -5438,15 +5435,15 @@ It is the only user message intentionally not assigned a message ID, and therefo
 All subsequent messages in the session will have IDs.
 </dcp-system-reminder>
 `;
-function buildProtectedToolsExtension(protectedTools) {
+function buildProtectedToolsExtension(protectedTools, mode = "range") {
   if (protectedTools.length === 0) {
     return "";
   }
   const toolList = protectedTools.map((t) => `\`${t}\``).join(", ");
+  const replaced = mode === "range" ? ", unless the block holding them is listed in `replaceBlockIds`: then copy what still matters" : "";
   return `<dcp-system-reminder>
 The following tools are environment-managed: ${toolList}.
-Their outputs are automatically preserved during compression.
-Do not include their content in compress tool summaries \u2014 the environment retains it independently.
+Compression keeps their outputs, so do not copy them into summaries${replaced}.
 </dcp-system-reminder>`;
 }
 
@@ -6234,7 +6231,7 @@ function renderMessagePriorityGuidance(priorityLabel, refs) {
   const refList = refs.length > 0 ? refs.join(", ") : "none";
   return [
     "Message priority context:",
-    "- Higher-priority older messages consume more context and should be compressed right away if it is safe to do so.",
+    "- Higher-priority older messages consume more context; when you compress finished work, start with them.",
     `- ${priorityLabel}-priority message IDs before this point: ${refList}`
   ].join("\n");
 }
@@ -6361,6 +6358,7 @@ function getModelInfo(messages) {
     modelId: userInfo.model.modelID
   };
 }
+var UNKNOWN_CONTEXT_FALLBACK_LIMITS = { max: 1e5, min: 5e4 };
 function resolveContextTokenLimit(config, state, providerId, modelId, threshold) {
   const parseLimitValue = (limit) => {
     if (limit === void 0) {
@@ -6369,12 +6367,15 @@ function resolveContextTokenLimit(config, state, providerId, modelId, threshold)
     if (typeof limit === "number") {
       return limit;
     }
-    if (!limit.endsWith("%") || state.modelContextLimit === void 0) {
+    if (!limit.endsWith("%")) {
       return void 0;
     }
     const parsedPercent = parseFloat(limit.slice(0, -1));
     if (isNaN(parsedPercent)) {
       return void 0;
+    }
+    if (state.modelContextLimit === void 0 || !(state.modelContextLimit > 0)) {
+      return UNKNOWN_CONTEXT_FALLBACK_LIMITS[threshold];
     }
     const roundedPercent = Math.round(parsedPercent);
     const clampedPercent = Math.max(0, Math.min(100, roundedPercent));
@@ -7902,7 +7903,7 @@ function createSystemPromptHandler(state, logger, config, prompts) {
     const runtimePrompts = prompts.getRuntimePrompts();
     const newPrompt = renderSystemPrompt(
       runtimePrompts,
-      buildProtectedToolsExtension(config.compress.protectedTools),
+      buildProtectedToolsExtension(config.compress.protectedTools, config.compress.mode),
       !!state.manualMode,
       state.isSubAgent && config.experimental.allowSubAgents
     );

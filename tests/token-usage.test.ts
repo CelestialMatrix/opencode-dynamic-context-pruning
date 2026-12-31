@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { PluginConfig } from "../lib/config"
-import { isContextOverLimits } from "../lib/messages/inject/utils"
+import { isContextOverLimits, UNKNOWN_CONTEXT_FALLBACK_LIMITS } from "../lib/messages/inject/utils"
 import { wrapCompressedSummary } from "../lib/compress/state"
 import { createSessionState, type WithParts } from "../lib/state"
 import type { CompressionBlock } from "../lib/state"
@@ -297,4 +297,112 @@ test("isContextOverLimits does not extend the max threshold when summaryBuffer i
     const overLimit = isContextOverLimits(config, state, undefined, undefined, messages)
 
     assert.equal(overLimit.overMaxLimit, true)
+})
+
+function conversationWithTokens(total: number): WithParts[] {
+    const sessionID = "ses_context_limit_fallback"
+    return [
+        {
+            info: {
+                id: "msg-user",
+                role: "user",
+                sessionID,
+                agent: "assistant",
+                time: { created: 1 },
+            } as WithParts["info"],
+            parts: [textPart("msg-user", sessionID, "msg-user-part", "Start")],
+        },
+        {
+            info: {
+                id: "msg-assistant",
+                role: "assistant",
+                sessionID,
+                agent: "assistant",
+                time: { created: 2 },
+                tokens: { input: total - 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+            } as WithParts["info"],
+            parts: [textPart("msg-assistant", sessionID, "msg-assistant-part", "Reply")],
+        },
+    ]
+}
+
+function percentConfig(): PluginConfig {
+    const config = buildConfig(0, 0)
+    config.compress.maxContextLimit = "80%"
+    config.compress.minContextLimit = "30%"
+    config.compress.summaryBuffer = false
+    return config
+}
+
+function limitsAt(config: PluginConfig, modelContextLimit: number | undefined, tokens: number) {
+    const state = createSessionState()
+    state.modelContextLimit = modelContextLimit
+    const messages = conversationWithTokens(tokens)
+    assert.equal(getCurrentTokenUsage(state, messages), tokens)
+    return isContextOverLimits(config, state, "provider", "model", messages)
+}
+
+test("percentage limits resolve against a known context window", () => {
+    const config = percentConfig()
+    assert.deepEqual(limitsAt(config, 200000, 59999), { overMaxLimit: false, overMinLimit: false })
+    assert.deepEqual(limitsAt(config, 200000, 60000), { overMaxLimit: false, overMinLimit: true })
+    assert.deepEqual(limitsAt(config, 200000, 160000), { overMaxLimit: false, overMinLimit: true })
+    assert.deepEqual(limitsAt(config, 200000, 160001), { overMaxLimit: true, overMinLimit: true })
+})
+
+test("percentage limits fall back to 100000/50000 tokens when the context window is unknown", () => {
+    assert.deepEqual(UNKNOWN_CONTEXT_FALLBACK_LIMITS, { max: 100000, min: 50000 })
+    const config = percentConfig()
+    // undefined: not reported yet (V1) or unknown model (V2); 0: reported as unknown (V2).
+    for (const unknown of [undefined, 0]) {
+        assert.deepEqual(limitsAt(config, unknown, 49999), {
+            overMaxLimit: false,
+            overMinLimit: false,
+        })
+        assert.deepEqual(limitsAt(config, unknown, 50000), {
+            overMaxLimit: false,
+            overMinLimit: true,
+        })
+        assert.deepEqual(limitsAt(config, unknown, 100001), {
+            overMaxLimit: true,
+            overMinLimit: true,
+        })
+    }
+})
+
+test("per-model percentage limits use the same fallback, absolute limits never do", () => {
+    const perModel = percentConfig()
+    perModel.compress.maxContextLimit = 10
+    perModel.compress.modelMaxLimits = { "provider/model": "50%" }
+    assert.equal(limitsAt(perModel, undefined, 100000).overMaxLimit, false)
+    assert.equal(limitsAt(perModel, undefined, 100001).overMaxLimit, true)
+    assert.equal(limitsAt(perModel, 100000, 50001).overMaxLimit, true)
+
+    const absolute = buildConfig(30000, 20000)
+    absolute.compress.summaryBuffer = false
+    assert.deepEqual(limitsAt(absolute, undefined, 30001), {
+        overMaxLimit: true,
+        overMinLimit: true,
+    })
+    assert.deepEqual(limitsAt(absolute, 0, 19999), { overMaxLimit: false, overMinLimit: false })
+})
+
+test("summaryBuffer extends the fallback maximum by active summary tokens", () => {
+    const config = percentConfig()
+    config.compress.summaryBuffer = true
+    const over = (tokens: number) => {
+        const state = createSessionState()
+        const storedSummary = wrapCompressedSummary(7, repeatedWord("summary", 120))
+        state.prune.messages.blocksById.set(7, createActiveBlock(7, storedSummary, 1000))
+        state.prune.messages.activeBlockIds.add(7)
+        return isContextOverLimits(
+            config,
+            state,
+            "provider",
+            "model",
+            conversationWithTokens(tokens),
+        ).overMaxLimit
+    }
+    assert.equal(over(101000), false)
+    assert.equal(over(101001), true)
 })

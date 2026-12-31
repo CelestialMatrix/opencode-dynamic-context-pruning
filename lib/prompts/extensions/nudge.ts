@@ -21,7 +21,7 @@ export function renderMessagePriorityGuidance(priorityLabel: string, refs: strin
 
     return [
         "Message priority context:",
-        "- Higher-priority older messages consume more context and should be compressed right away if it is safe to do so.",
+        "- Higher-priority older messages consume more context; when you compress finished work, start with them.",
         `- ${priorityLabel}-priority message IDs before this point: ${refList}`,
     ].join("\n")
 }

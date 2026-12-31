@@ -114,7 +114,7 @@ try {
             JSON.stringify(
                 {
                     $schema:
-                        "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/main/dcp.schema.json",
+                        "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json",
                     autoUpdate: false,
                     debug: true,
                     pruneNotification: "off",

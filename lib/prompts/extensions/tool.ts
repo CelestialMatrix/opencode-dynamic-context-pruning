@@ -17,7 +17,7 @@ THE FORMAT OF COMPRESS
     {
       startId: string,     // Boundary ID at range start: ${ids}
       endId: string,       // Boundary ID at range end: ${ids}
-      summary: string,     // Complete technical summary replacing all content in range
+      summary: string,     // Technical summary; kept blocks go in as placeholders
       replaceBlockIds?: string[] // Optional: block IDs (${blockIds}) inside this range whose old summary your summary replaces
     }
   ]

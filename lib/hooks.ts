@@ -92,7 +92,7 @@ export function createSystemPromptHandler(
         const runtimePrompts = prompts.getRuntimePrompts()
         const newPrompt = renderSystemPrompt(
             runtimePrompts,
-            buildProtectedToolsExtension(config.compress.protectedTools),
+            buildProtectedToolsExtension(config.compress.protectedTools, config.compress.mode),
             !!state.manualMode,
             state.isSubAgent && config.experimental.allowSubAgents,
         )

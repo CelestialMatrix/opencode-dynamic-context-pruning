@@ -15,6 +15,10 @@ export declare function getIterationNudgeThreshold(config: PluginConfig): number
 export declare function findLastNonIgnoredMessage(messages: WithParts[]): LastNonIgnoredMessage | null;
 export declare function countMessagesAfterIndex(messages: WithParts[], index: number): number;
 export declare function getModelInfo(messages: WithParts[]): LastUserModelContext;
+export declare const UNKNOWN_CONTEXT_FALLBACK_LIMITS: {
+    readonly max: 100000;
+    readonly min: 50000;
+};
 export declare function isContextOverLimits(config: PluginConfig, state: SessionState, providerId: string | undefined, modelId: string | undefined, messages: WithParts[]): {
     overMaxLimit: boolean;
     overMinLimit: boolean;

@@ -22,11 +22,11 @@ The context is at or above the configured maximum. Do not rely on any automatic 
 ${mode === "range" ? RANGE_SELECTION : MESSAGE_SELECTION}
 
 OBSOLETE CONTENT
-Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. Reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only.
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. Reduce it to a line or two that says what it was and why it no longer matters.
 
 SUMMARY REQUIREMENTS
 Your summary MUST cover all essential details from the selected messages that are still needed, so work can continue.
-If the compressed range includes user messages, preserve user intent exactly. Prefer direct quotes for short user messages to avoid semantic drift.
+If the compressed content includes user messages, preserve user intent exactly. Prefer direct quotes for short user messages to avoid semantic drift.
 </dcp-system-reminder>
 `
 }

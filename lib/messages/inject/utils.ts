@@ -84,6 +84,12 @@ export function getModelInfo(messages: WithParts[]): LastUserModelContext {
     }
 }
 
+// Token limits used when a percentage limit cannot be resolved because the
+// model's context size is unknown (not reported, or reported as 0). They are
+// upstream's absolute defaults, so the fork's percentage defaults never turn
+// the context limit reminder off.
+export const UNKNOWN_CONTEXT_FALLBACK_LIMITS = { max: 100000, min: 50000 } as const
+
 function resolveContextTokenLimit(
     config: PluginConfig,
     state: SessionState,
@@ -100,13 +106,17 @@ function resolveContextTokenLimit(
             return limit
         }
 
-        if (!limit.endsWith("%") || state.modelContextLimit === undefined) {
+        if (!limit.endsWith("%")) {
             return undefined
         }
 
         const parsedPercent = parseFloat(limit.slice(0, -1))
         if (isNaN(parsedPercent)) {
             return undefined
+        }
+
+        if (state.modelContextLimit === undefined || !(state.modelContextLimit > 0)) {
+            return UNKNOWN_CONTEXT_FALLBACK_LIMITS[threshold]
         }
 
         const roundedPercent = Math.round(parsedPercent)

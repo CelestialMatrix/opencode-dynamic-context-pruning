@@ -21,7 +21,7 @@ Compress when a task or topic is genuinely finished: its result is verified or a
 Routine reminders are optional checks that you may ignore. A reminder saying that the maximum context limit is reached is mandatory.
 
 OBSOLETE CONTENT
-Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. When you compress it, reduce it to a line or two that says what it was and why it no longer matters. This overrides the demand for an exhaustive summary for that content only. User requirements and decisions that still apply are never obsolete.
+Raw content that is no longer needed (dead ends, superseded versions, outdated tool output) does not need a detailed record. When you compress it, reduce it to a line or two that says what it was and why it no longer matters. User requirements and decisions that still apply are never obsolete.
 
 HOW TO COMPRESS
 Cover a whole finished piece of work in one call. Your summary becomes the authoritative record, so keep user intent, decisions, results and open points exact. Write it complete but without noise.${replaceBlocks}

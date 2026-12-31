@@ -9,12 +9,11 @@ export function rangePrompt(format: IdFormat = "xml"): string {
 
 THE SUMMARY
 Your summary must be EXHAUSTIVE. Capture file paths, function signatures, decisions made, constraints discovered, key findings... EVERYTHING that maintains context integrity. This is not a brief note - it is an authoritative record so faithful that the original conversation adds no value.
+Yet be LEAN. Strip away the noise: verbose tool outputs, back-and-forth exploration. Obsolete content (dead ends, superseded versions, outdated tool output) gets a line or two saying what it was and why it no longer matters. User requirements and decisions that still apply are never obsolete.
 
 USER INTENT FIDELITY
 When the compressed range includes user messages, preserve the user's intent with extra care. Do not change scope, constraints, priorities, acceptance criteria, or requested outcomes.
 Directly quote user messages when they are short enough to include safely. Direct quotes are preferred when they best preserve exact meaning.
-
-Yet be LEAN. Strip away the noise: failed attempts that led nowhere, verbose tool outputs, back-and-forth exploration. What remains should be pure signal - golden nuggets of detail that preserve full understanding with zero ambiguity.
 
 COMPRESSED BLOCK PLACEHOLDERS
 When the selected range includes previously compressed blocks, use this exact placeholder format when referencing one:
@@ -29,11 +28,10 @@ ${compact ? "Compressed block IDs look like `@b1@`, distinct from raw message ID
 
 Rules:
 
-- Include every required block placeholder exactly once, except blocks you list in \`replaceBlockIds\` (see below).
+- Include every required block placeholder exactly once, except blocks you list in \`replaceBlockIds\` (see below). A missing one is appended after your summary, out of chronological order.
 - Do not invent placeholders for blocks outside the selected range.
 - Treat \`${placeholder}\` placeholders as RESERVED TOKENS. Do not emit \`${placeholder}\` text anywhere except intentional placeholders.
 - If you need to mention a block in prose, use plain text like \`compressed ${compact ? "block 1" : "bN"}\` (not as a placeholder).
-- Preflight check before finalizing: the set of \`${placeholder}\` placeholders in your summary must exactly match the required set minus any replaced blocks, with no duplicates.
 
 These placeholders are semantic references. They will be replaced with the full stored compressed block content when the tool processes your output.
 
@@ -55,7 +53,7 @@ When an earlier summary is no longer needed, or can be stated much shorter, list
 - Only content that is no longer needed may be dropped or shortened: dead ends, superseded versions, finished work that nothing depends on anymore. User requirements, decisions and constraints that still apply are never obsolete; keep them.
 - Do not put the placeholder of a replaced block in the summary.
 - Only active blocks inside the range can be replaced. A block nested inside another block is replaced through its outer block.
-- Protected user messages and protected tags from replaced blocks are re-attached automatically. Protected tool outputs (for example subagent results) inside replaced blocks are NOT re-attached: copy into your summary whatever from them still matters.
+- Protected user messages and protected tags from replaced blocks are re-attached automatically. Protected tool outputs (for example skill output) inside replaced blocks are NOT re-attached: copy into your summary whatever from them still matters.
 - Rewriting an earlier summary changes old context and can force a one-time full prompt cache rebuild. Do it when it frees a substantial amount, not for small savings.
 - If you omit \`replaceBlockIds\`, nothing is replaced.
 

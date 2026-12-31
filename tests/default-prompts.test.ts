@@ -32,6 +32,9 @@ const { PromptStore } = await import("../lib/prompts/store")
 const { renderSystemPrompt } = await import("../lib/prompts")
 const { buildCompressedBlockGuidance } = await import("../lib/prompts/extensions/nudge")
 const { createSessionState } = await import("../lib/state")
+const { buildProtectedToolsExtension } = await import("../lib/prompts/extensions/system")
+const { renderMessagePriorityGuidance } = await import("../lib/prompts/extensions/nudge")
+const { rangeFormat } = await import("../lib/prompts/extensions/tool")
 
 const logger = new Logger(false)
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "default-prompts")
@@ -39,9 +42,35 @@ const MODES: CompressMode[] = ["range", "message"]
 const FORMATS: IdFormat[] = ["compact", "xml"]
 
 // The user's prompt texts these defaults were taken from. Only the ID marker list of the
-// system prompt adapts to the ID format; everything else must match word for word.
+// system prompt adapts to the ID format, plus the deliberate edits in FORK_EDITS;
+// everything else must match word for word.
 function userText(name: string): string {
     return readFileSync(join(fixturesDir, `${name}.md`), "utf8").trim()
+}
+
+// The compress tool descriptions now carry the exception for obsolete content themselves,
+// so the sentence that overrode their old demand is gone. "compressed range" also reads
+// wrong in message mode.
+const OVERRIDE_SENTENCE =
+    " This overrides the demand for an exhaustive summary for that content only."
+const FORK_EDITS: Record<string, [string, string][]> = {
+    system: [[OVERRIDE_SENTENCE, ""]],
+    "context-limit-nudge": [
+        [OVERRIDE_SENTENCE, ""],
+        [
+            "If the compressed range includes user messages",
+            "If the compressed content includes user messages",
+        ],
+    ],
+}
+
+function forkText(name: string): string {
+    let text = userText(name)
+    for (const [from, to] of FORK_EDITS[name] ?? []) {
+        assert.ok(text.includes(from), `fixture lost: ${from}`)
+        text = text.replace(from, to)
+    }
+    return text
 }
 
 const USER_MARKERS = "(such as `@4@`, `@b1@` or `<dcp-message-id>`)"
@@ -62,7 +91,7 @@ function messageModeContextLimitNudge(): string {
             "If little raw content is left, compress what you can",
         ],
     ]
-    let text = userText("context-limit-nudge").replace(/EXISTING COMPRESSED BLOCKS\n[^\n]*\n\n/, "")
+    let text = forkText("context-limit-nudge").replace(/EXISTING COMPRESSED BLOCKS\n[^\n]*\n\n/, "")
     for (const [from, to] of replacements) {
         assert.ok(text.includes(from), `fixture lost: ${from}`)
         text = text.replace(from, to)
@@ -112,11 +141,11 @@ test("range-mode defaults carry the user's prompt wording", async (t) => {
     for (const format of FORMATS) {
         await t.test(format, () => {
             const prompts = store("range", format).getRuntimePrompts()
-            const expectedSystem = userText("system").replace(USER_MARKERS, FORMAT_MARKERS[format])
+            const expectedSystem = forkText("system").replace(USER_MARKERS, FORMAT_MARKERS[format])
 
-            assert.notEqual(expectedSystem, userText("system"), "marker list must be replaced")
+            assert.notEqual(expectedSystem, forkText("system"), "marker list must be replaced")
             assert.equal(unwrap(prompts.system), expectedSystem)
-            assert.equal(unwrap(prompts.contextLimitNudge), userText("context-limit-nudge"))
+            assert.equal(unwrap(prompts.contextLimitNudge), forkText("context-limit-nudge"))
             assert.equal(unwrap(prompts.turnNudge), userText("turn-nudge"))
             assert.equal(unwrap(prompts.iterationNudge), userText("iteration-nudge"))
         })
@@ -128,9 +157,9 @@ test("default prompt files written for overrides use the same wording", () => {
     store("range", "compact", true)
 
     const read = (name: string) => readFileSync(join(defaultsDir, `${name}.md`), "utf8").trim()
-    assert.equal(read("system"), userText("system").replace(USER_MARKERS, FORMAT_MARKERS.compact))
+    assert.equal(read("system"), forkText("system").replace(USER_MARKERS, FORMAT_MARKERS.compact))
     for (const name of ["context-limit-nudge", "turn-nudge", "iteration-nudge"]) {
-        assert.equal(read(name), userText(name))
+        assert.equal(read(name), forkText(name))
     }
 })
 
@@ -168,7 +197,7 @@ test("message-mode defaults never mention replaceBlockIds or block ranges", asyn
             }
 
             const range = store("range", format).getRuntimePrompts()
-            const expectedSystem = userText("system")
+            const expectedSystem = forkText("system")
                 .replace(USER_MARKERS, FORMAT_MARKERS[format])
                 .replace(/ Compressing over an existing block[^\n]*$/, "")
             assert.equal(unwrap(prompts.system), expectedSystem)
@@ -184,6 +213,76 @@ test("range-mode compress prompts keep replaceBlockIds", () => {
     assert.match(prompts.system, /replaceBlockIds/)
     assert.match(prompts.contextLimitNudge, /replaceBlockIds/)
     assert.match(prompts.compressRange, /replaceBlockIds/)
+})
+
+test("compress tool descriptions carry the obsolete-content exception", async (t) => {
+    for (const format of FORMATS) {
+        await t.test(format, () => {
+            const prompts = store("range", format).getRuntimePrompts()
+            for (const text of [prompts.compressRange, prompts.compressMessage]) {
+                assert.match(text, /must be EXHAUSTIVE/)
+                assert.ok(
+                    text.includes(
+                        "Obsolete content (dead ends, superseded versions, outdated tool output) gets a line or two saying what it was and why it no longer matters",
+                    ),
+                    text,
+                )
+                assert.ok(
+                    text.includes(
+                        "User requirements and decisions that still apply are never obsolete.",
+                    ),
+                    text,
+                )
+            }
+            assert.match(
+                prompts.compressRange,
+                /except blocks you list in `replaceBlockIds` \(see below\)\. A missing one is appended after your summary, out of chronological order\./,
+            )
+        })
+    }
+})
+
+test("prompts no longer contradict compressing only finished work", () => {
+    const outdated = [
+        /This overrides the demand/,
+        /You MUST compress high-priority messages/,
+        /compress all medium and high-priority messages/,
+        /periodically/,
+        /should be compressed right away/,
+        /always compress and summarize them minimally only/,
+        /must exactly match the required set/,
+        /Complete technical summary replacing all content in range/,
+        /If the compressed range includes user messages/,
+    ]
+    for (const mode of MODES) {
+        for (const format of FORMATS) {
+            const prompts = store(mode, format).getRuntimePrompts()
+            const texts = [
+                ...Object.values(prompts),
+                renderMessagePriorityGuidance("high", ["@4@"]),
+                rangeFormat(format),
+            ]
+            for (const text of texts) {
+                for (const pattern of outdated) {
+                    assert.doesNotMatch(text, pattern, `${mode}/${format}`)
+                }
+            }
+        }
+    }
+})
+
+test("protected tools note says that replaced blocks lose their protected outputs", () => {
+    const range = buildProtectedToolsExtension(["skill", "todowrite"], "range")
+    const message = buildProtectedToolsExtension(["skill", "todowrite"], "message")
+
+    assert.match(range, /`skill`, `todowrite`/)
+    assert.match(
+        range,
+        /so do not copy them into summaries, unless the block holding them is listed in `replaceBlockIds`: then copy what still matters\./,
+    )
+    assert.match(message, /Compression keeps their outputs, so do not copy them into summaries\./)
+    assert.doesNotMatch(message, /replaceBlockIds/)
+    assert.equal(buildProtectedToolsExtension([], "range"), "")
 })
 
 test("compressed block guidance exempts blocks listed in replaceBlockIds", async (t) => {

@@ -82,6 +82,7 @@ interface ValidationError {
     actual: string;
 }
 export declare function validateConfigTypes(config: Record<string, any>): ValidationError[];
+export declare const CONFIG_SCHEMA_URL = "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json";
 export declare function getConfig(ctx: ConfigContext): PluginConfig;
 export {};
 //# sourceMappingURL=config.d.ts.map

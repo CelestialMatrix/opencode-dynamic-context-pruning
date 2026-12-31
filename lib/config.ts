@@ -38,9 +38,9 @@ export interface CompressConfig {
     protectedTools: string[]
     protectTags: boolean
     protectUserMessages: boolean
-    // When false, completed subagent (task/subagent) outputs are no longer
-    // appended verbatim to compression summaries; they are summarized like
-    // any other tool output. Defaults to true (upstream behaviour).
+    // When true, completed subagent (task/subagent) outputs are appended
+    // verbatim to compression summaries (upstream behaviour). Defaults to
+    // false: they are summarized like any other tool output.
     protectSubagentResults: boolean
 }
 
@@ -680,6 +680,8 @@ function showConfigWarnings(
     }, 7000)
 }
 
+// Defaults that differ from upstream v3.2.2 are listed in the README table
+// "Changed defaults"; tests/config-defaults.test.ts keeps code, schema and README in sync.
 const defaultConfig: PluginConfig = {
     enabled: true,
     autoUpdate: true,
@@ -699,7 +701,7 @@ const defaultConfig: PluginConfig = {
         turns: 4,
     },
     experimental: {
-        allowSubAgents: false,
+        allowSubAgents: true,
         customPrompts: false,
     },
     protectedFilePatterns: [],
@@ -707,16 +709,16 @@ const defaultConfig: PluginConfig = {
         mode: "range",
         permission: "allow",
         showCompression: false,
-        summaryBuffer: true,
-        maxContextLimit: 100000,
-        minContextLimit: 50000,
-        nudgeFrequency: 5,
-        iterationNudgeThreshold: 15,
+        summaryBuffer: false,
+        maxContextLimit: "80%",
+        minContextLimit: "30%",
+        nudgeFrequency: 10,
+        iterationNudgeThreshold: 40,
         nudgeForce: "soft",
         protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
-        protectTags: false,
+        protectTags: true,
         protectUserMessages: false,
-        protectSubagentResults: true,
+        protectSubagentResults: false,
     },
     strategies: {
         deduplication: {
@@ -793,13 +795,16 @@ function getConfigPaths(ctx?: ConfigContext): {
     return { global, configDir, project }
 }
 
+export const CONFIG_SCHEMA_URL =
+    "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json"
+
 function createDefaultConfig(): void {
     if (!existsSync(GLOBAL_CONFIG_DIR)) {
         mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true })
     }
 
     const configContent = `{
-  "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json"
+  "$schema": "${CONFIG_SCHEMA_URL}"
 }
 `
     writeFileSync(GLOBAL_CONFIG_PATH_JSONC, configContent, "utf-8")

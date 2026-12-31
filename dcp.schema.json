@@ -1,6 +1,6 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
+    "$id": "https://raw.githubusercontent.com/CelestialMatrix/opencode-dynamic-context-pruning/master/dcp.schema.json",
     "title": "DCP Plugin Configuration",
     "description": "Configuration schema for the OpenCode Dynamic Context Pruning plugin",
     "type": "object",
@@ -107,7 +107,7 @@
             "properties": {
                 "allowSubAgents": {
                     "type": "boolean",
-                    "default": false,
+                    "default": true,
                     "description": "Allow DCP processing in subagent sessions"
                 },
                 "customPrompts": {
@@ -117,7 +117,7 @@
                 }
             },
             "default": {
-                "allowSubAgents": false,
+                "allowSubAgents": true,
                 "customPrompts": false
             }
         },
@@ -153,12 +153,12 @@
                 },
                 "summaryBuffer": {
                     "type": "boolean",
-                    "default": true,
+                    "default": false,
                     "description": "When enabled, active summary tokens extend the effective maxContextLimit used for context-limit nudges."
                 },
                 "maxContextLimit": {
-                    "description": "Soft upper threshold. Above this, DCP keeps sending strong compression nudges (based on nudgeFrequency), so the model is pushed to compress. Accepts number or \"X%\" of the model context window.",
-                    "default": 100000,
+                    "description": "Soft upper threshold. Above this, DCP keeps sending strong compression nudges (based on nudgeFrequency), so the model is pushed to compress. Accepts number or \"X%\" of the model context window. If the context window size is unknown, a percentage counts as 100000 tokens.",
+                    "default": "80%",
                     "oneOf": [
                         {
                             "type": "number"
@@ -170,8 +170,8 @@
                     ]
                 },
                 "minContextLimit": {
-                    "description": "Soft lower threshold for reminder nudges. Below this, turn/iteration reminders are off (compression is less likely). At or above this, reminders are on. Accepts number or \"X%\" of the model context window.",
-                    "default": 50000,
+                    "description": "Soft lower threshold for reminder nudges. Below this, turn/iteration reminders are off (compression is less likely). At or above this, reminders are on. Accepts number or \"X%\" of the model context window. If the context window size is unknown, a percentage counts as 50000 tokens.",
+                    "default": "30%",
                     "oneOf": [
                         {
                             "type": "number"
@@ -214,13 +214,13 @@
                 },
                 "nudgeFrequency": {
                     "type": "number",
-                    "default": 5,
+                    "default": 10,
                     "minimum": 1,
-                    "description": "How often the context-limit nudge fires when above maxContextLimit (1 = every fetch, 5 = every 5th fetch)"
+                    "description": "How often the context-limit nudge fires when above maxContextLimit (1 = every fetch, 10 = every 10th fetch)"
                 },
                 "iterationNudgeThreshold": {
                     "type": "number",
-                    "default": 15,
+                    "default": 40,
                     "minimum": 1,
                     "description": "How many messages to wait after a user message before adding compression reminders."
                 },
@@ -240,7 +240,7 @@
                 },
                 "protectTags": {
                     "type": "boolean",
-                    "default": false,
+                    "default": true,
                     "description": "Preserve text wrapped in <protect>...</protect> when compressed"
                 },
                 "protectUserMessages": {
@@ -250,24 +250,24 @@
                 },
                 "protectSubagentResults": {
                     "type": "boolean",
-                    "default": true,
-                    "description": "When enabled (default), completed subagent (task/subagent) outputs are appended verbatim to compression summaries. Set to false to summarize them like any other tool output."
+                    "default": false,
+                    "description": "When enabled, completed subagent (task/subagent) outputs are appended verbatim to compression summaries, as in upstream DCP. When disabled (default), they are summarized like any other tool output."
                 }
             },
             "default": {
                 "mode": "range",
                 "permission": "allow",
                 "showCompression": false,
-                "summaryBuffer": true,
-                "maxContextLimit": 100000,
-                "minContextLimit": 50000,
-                "nudgeFrequency": 5,
-                "iterationNudgeThreshold": 15,
+                "summaryBuffer": false,
+                "maxContextLimit": "80%",
+                "minContextLimit": "30%",
+                "nudgeFrequency": 10,
+                "iterationNudgeThreshold": 40,
                 "nudgeForce": "soft",
                 "protectedTools": [],
-                "protectTags": false,
+                "protectTags": true,
                 "protectUserMessages": false,
-                "protectSubagentResults": true
+                "protectSubagentResults": false
             }
         },
         "strategies": {

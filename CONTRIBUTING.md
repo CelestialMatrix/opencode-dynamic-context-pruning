@@ -41,6 +41,18 @@ without a build step:
   original project.
 - Bring in upstream releases with a merge, then rebuild `dist/`.
 
+Keep [README.md](README.md) current at all times. Every change that alters what users
+see or configure updates the README in the same commit:
+
+- Behavior, configuration options, prompts and installation steps match the code.
+- [What This Fork Changes](README.md#what-this-fork-changes) lists every difference from
+  the upstream release the fork is based on.
+- [Changed defaults](README.md#changed-defaults) lists every default that differs from
+  upstream, with the upstream value and how to get it back. Change the default in
+  [lib/config.ts](lib/config.ts), [dcp.schema.json](dcp.schema.json) and the README
+  together; [tests/config-defaults.test.ts](tests/config-defaults.test.ts) fails when
+  they disagree.
+
 ## Development Setup
 
 Use Node.js 22.19 or newer and npm. From your checkout:

@@ -127,6 +127,31 @@ function buildPromptStore() {
     } as any
 }
 
+test("system prompt handler tells range mode only that replaced blocks drop protected outputs", async () => {
+    for (const mode of ["range", "message"] as const) {
+        const config = buildConfig("allow")
+        config.compress.mode = mode
+        config.compress.protectedTools = ["skill"]
+        const handler = createSystemPromptHandler(
+            createSessionState(),
+            new Logger(false),
+            config,
+            buildPromptStore(),
+        )
+        const output = { system: ["You are the primary coding assistant for this repository."] }
+
+        await handler({ sessionID: "session-1", model: { limit: { context: 200000 } } }, output)
+
+        const system = output.system.join("\n")
+        assert.match(system, /environment-managed: `skill`\./)
+        if (mode === "range") {
+            assert.match(system, /unless the block holding them is listed in `replaceBlockIds`/)
+        } else {
+            assert.doesNotMatch(system, /replaceBlockIds/)
+        }
+    }
+})
+
 test("system prompt handler injects nudges for main session with bundled internal prompts", async () => {
     const state = createSessionState()
     const handler = createSystemPromptHandler(
